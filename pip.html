@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:grid;place-items:center;text-align:center}
+canvas{display:block}
+#msg{padding:4vw;font-weight:700;font-size:9vw;line-height:1.15;overflow-wrap:anywhere}
+#msg small{display:block;font-size:6vw;font-weight:500;color:var(--mute);margin-bottom:2vw}
+#msg.won{align-self:stretch;justify-self:stretch;display:grid;align-content:center;background:var(--yel);color:var(--on)}
+#msg.won small{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="cv" hidden></canvas>
+<div id="msg">Сетка в процессе</div>
+<script src="util.js"></script>
+<script src="engine.js"></script>
+<script src="mixer-util.js"></script>
+<script src="mixer.js"></script>
+<script src="render.js"></script>
+<script>
+"use strict";
+const cv = document.getElementById("cv"), msg = document.getElementById("msg");
+let T = null, D = null, at = [0, 0], hot = null, timer = 0;
+
+function refresh() {
+  let db = {};
+  try { db = JSON.parse((window.Bridge ? Bridge.load() : localStorage.getItem("mixer")) || "{}"); } catch (e) {}
+  T = (db.list || []).find(x => x.id === db.active) || null;
+  D = T && derive(T);
+  clearInterval(timer);
+  if (D && !D.done) {
+    const last = lastKey(T), next = D.next(1)[0];
+    hot = last;
+    // показываем место, где только что внесли счёт, а в начале турнира первый матч
+    at = (last && locate(D, last)) || (next && locate(D, next.k)) || [0, 0];
+    timer = setInterval(step, 7000);
+  }
+  draw();
+}
+// Большая сетка не помещается целиком: по очереди показываем части, где ещё идут матчи
+function live() {
+  const seen = {}, out = [];
+  for (const m of D.next(24)) { const p = locate(D, m.k); if (p && !seen[p]) { seen[p] = 1; out.push(p); } }
+  return out;
+}
+function step() {
+  const list = live();
+  if (!list.length) return;
+  const i = list.findIndex(p => p[0] === at[0] && p[1] === at[1]);
+  at = list[(i + 1) % list.length];
+  draw();
+}
+function draw() {
+  const show = D && !D.done;
+  cv.hidden = !show; msg.hidden = show;
+  if (!D) { msg.className = ""; msg.textContent = "Сетка в процессе"; return; }
+  if (D.done) {
+    msg.className = "won";
+    msg.innerHTML = `<small>${esc(T.name)}</small>Поздравляем ${D.champions.length > 1 ? "победителей" : "победителя"}: ${esc(D.champions.map(i => T.teams[i]).join(", "))}!`;
+    return;
+  }
+  const L = layoutPage(D.sections[at[0]].page(at[1]), T, D, "pip", hot);
+  const k = Math.min(innerWidth / L.w, innerHeight / L.h), c = sizeCanvas(cv, L.w, L.h, k * devicePixelRatio);
+  cv.style.width = L.w * k + "px"; cv.style.height = L.h * k + "px";
+  L.paint(c);
+}
+addEventListener("resize", draw);
+addEventListener("storage", refresh);
+function applyTheme() {
+  const dark = window.Bridge ? Bridge.dark() : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "dark" : "light"; setInk(dark); refresh();
+}
+applyTheme();
+</script>
+</body>
+</html>
