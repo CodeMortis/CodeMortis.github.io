@@ -10,7 +10,7 @@ const ICON = {
 const ABOUT = { se: "Проиграл один раз и выбыл", de: "Выбывают после двух поражений", rr: "Каждый играет с каждым", sw: "Несколько туров с равными по силе, никто не выбывает", gp: "Сначала группы, затем лучшие играют на вылет", mx: "Игроки по 6 в группе, 3 на 3 в разных составах, трое лучших проходят" };
 const art = f => `<svg viewBox="0 0 64 48" aria-hidden="true">${ART[f]}</svg>`;
 const ico = (id, act, label, cls) => `<button class="ico ${cls || ""}" data-a="${act}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24">${ICON[id]}</svg></button>`;
-let db = { list: [], active: null }, view = "", T = null, D = null, page = null, mode = "grid", sec = 0, pg = 0, shown = 50, draft = null, prevActive = null, step = 0, fit = false, repaint = null;
+let db = { list: [], active: null }, view = "", T = null, D = null, page = null, mode = "grid", sec = 0, pg = 0, shown = 50, draft = null, prevActive = null, step = 0, fit = false, repaint = null, tab = "places";
 
 try { db = JSON.parse((native ? native.load() : localStorage.getItem("mixer")) || "") || db; } catch (e) {}
 const cache = new WeakMap(); // готовые расчёты турниров, обновляются в setRes
@@ -169,16 +169,18 @@ function log() {
     (next.length > shown || done.length > shown ? '<button class="btn ghost wide" data-a="moregames">Показать ещё</button>' : "");
 }
 function sum() {
+  if (tab === "elo") return put("sum", head("Итоги", T.name) + champ() + sumTabs() + eloScreen());
   const st = D.stats(), place = new Map(D.places.map(p => [p.t, p]));
   const rows = st.slice().sort((x, y) => {
     const a = place.get(x.t), b = place.get(y.t);
     return (a ? a.from : 1e4) - (b ? b.from : 1e4) || y.w - x.w || (y.f - y.g) - (x.f - x.g) || x.t - y.t;
   });
   const pl = p => !p ? "" : p.from === p.to ? p.from : p.from + "–" + p.to;
-  put("sum", head("Итоги", T.name) + champ() + `${D.done ? "" : '<p class="note">Турнир ещё идёт, цифры промежуточные.</p>'}
+  put("sum", head("Итоги", T.name) + champ() + sumTabs() + `${D.done ? "" : '<p class="note">Турнир ещё идёт, цифры промежуточные.</p>'}
     <div class="sheet"><table class="tb"><thead><tr><th>№</th><th>${solo(T) ? "Игрок" : "Команда"}</th><th>И</th><th>В–${T.draws ? "Н–" : ""}П</th><th>Счёт</th><th>%</th></tr></thead><tbody>
     ${rows.map(r => `<tr><td>${pl(place.get(r.t))}</td><td>${esc(T.teams[r.t])}</td><td>${r.p}</td><td>${r.w}–${T.draws ? r.d + "–" : ""}${r.l}</td><td>${r.f}:${r.g}</td><td>${r.p ? pct(r.w, r.p) + "%" : "–"}</td></tr>`).join("")}</tbody></table></div>`);
 }
+const sumTabs = () => `<div class="two">${[["places", "Места"], ["elo", "Рейтинг Эло"]].map(([k, l]) => `<button data-a="tab" data-v="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</div>`;
 
 function help() { dialog(`<h2>Справка</h2>${HELP}<div class="acts"><button class="btn" data-d="x">Закрыть</button></div>`, () => {}); }
 function backup() {
@@ -216,6 +218,8 @@ document.body.addEventListener("click", e => {
   if (a === "sec") { const d = Number(v) > sec ? 24 : -24; sec = Number(v); pg = 0; games(); return slide(d); }
   if (a === "fit") { fit = !fit; grid(); return toNext(); }
   if (a === "go") return go(v);
+  if (a === "tab") { tab = v; return sum(); }
+  if (a === "elo") return eloHistory(b.dataset.t);
   if (a === "mix") return mixDo(v, b);
   if (a === "mode") { mode = v; shown = 50; games(); return slide(v === "log" ? 24 : -24); }
   if (a === "prev" || a === "next") { pg += a === "next" ? 1 : -1; grid(); toNext(); return slide(a === "next" ? 24 : -24); }
