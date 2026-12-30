@@ -101,14 +101,16 @@ function score(k, jump) {
   if (!known(m) || closed()) return;
   if (goalOf(T)) pickScore(m, jump ? "jump" : ""); else pointScore(m, jump ? "jump" : "");
 }
+const WHYS = ["Ошибка при вводе", "Решение организатора"];
 // Готовый счёт одним нажатием: под каждой стороной её варианты победы. В сыгранном матче Mixer нужно обоснование.
 function pickScore(m, how) {
   const goal = goalOf(T), fix = m.done && solo(T), lose = Array.from({ length: goal }, (_, i) => i);
   let v = m.done ? [m.sa, m.sb] : null;
   const half = i => `<div><b>${sideHtml(m, i)}</b>${lose.map(x => { const s = i ? x + ":" + goal : goal + ":" + x; return `<button data-d="${s}" aria-pressed="${!!v && v.join(":") === s}">${s}</button>`; }).join("")}</div>`;
   dialog(`<p class="lab">Матч ${m.n}, ${esc(m.label)}</p><div class="picks">${half(0)}${half(1)}</div>
-    ${fix ? mixWhy + mixActs("Изменить исход") : `<div class="acts">${m.done ? '<button class="btn ghost" data-d="clear">Убрать счёт</button>' : ""}<button class="btn ghost" data-d="x">Отмена</button></div>`}`, a => {
+    ${fix ? `<p class="note">Нажмите на верный счёт и укажите причину. Баллы, проходящие и Эло пересчитаются.</p>${mixWhy}<div class="seg whys">${WHYS.map(x => `<button type="button" data-d="why" data-v="${x}">${x}</button>`).join("")}</div>` + mixActs("Изменить исход") : `<div class="acts">${m.done ? '<button class="btn ghost" data-d="clear">Убрать счёт</button>' : ""}<button class="btn ghost" data-d="x">Отмена</button></div>`}`, (a, b) => {
     if (a === "clear") return commit(m.k, null, how);
+    if (a === "why") { $("#why", dlg).value = b.dataset.v; $(".err", dlg).textContent = ""; return; }
     if (a !== "ok") {
       v = a.split(":").map(Number);
       if (!fix) return enter(m, v, how);

@@ -51,8 +51,12 @@ const formatName = t => t.format === "gp" ? `Группы (${FORMATS[t.group.fmt
 
 function dialog(html, on, cls) {
   dlg.className = cls || ""; dlg.innerHTML = html;
+  // нажатие мимо окна закрывает его, только если и началось мимо уже открытого окна
+  const outside = e => { const r = dlg.getBoundingClientRect(); return e.target === dlg && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right); };
+  let away = false;
+  dlg.onpointerdown = e => { away = outside(e); };
   dlg.onclick = e => {
-    if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) dlg.close(); return; }
+    if (e.target === dlg) { if (away && outside(e)) dlg.close(); return; }
     const b = e.target.closest("[data-d]"); if (!b) return;
     if (b.dataset.d === "x") dlg.close(); else on(b.dataset.d, b);
   };

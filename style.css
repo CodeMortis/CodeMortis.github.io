@@ -248,3 +248,5 @@ dialog .btn:disabled{opacity:.45}
 .elo tbody tr{cursor:pointer}
 .elo td button{font:inherit;color:inherit;text-align:left;min-height:24px}
 .elo .down{color:var(--redtext)}
+.whys{margin-top:8px}
+.whys button{font-size:14px;font-weight:500}

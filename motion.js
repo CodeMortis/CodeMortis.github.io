@@ -26,19 +26,22 @@ function swapPage(oldEl, newEl, dx, dy) {
   }
 }
 
-// Нажатие срабатывает сразу, удержание через полсекунды. Сдвиг пальца отменяет и то и другое.
+// Нажатие срабатывает по click, удержание через полсекунды. Сдвиг пальца отменяет и то и другое.
+// Именно click, а не pointerup: иначе click придёт уже в окно, открытое нажатием, и закроет его.
 function bindTaps(el, on) {
-  let start = null, timer = null;
+  let start = null, timer = null, ready = null;
   const stop = () => { clearTimeout(timer); start = null; };
   el.addEventListener("pointerdown", e => {
     if (!e.isPrimary || e.button) return;
     const s = start = { x: e.offsetX, y: e.offsetY, cx: e.clientX, cy: e.clientY };
+    ready = null;
     clearTimeout(timer);
     timer = setTimeout(() => { start = null; on.hold(s.x, s.y); }, 500);
   });
   el.addEventListener("pointermove", e => { if (start && Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 10) stop(); });
   el.addEventListener("pointercancel", stop);
   el.addEventListener("pointerleave", stop);
-  el.addEventListener("pointerup", () => { const s = start; stop(); if (s) on.tap(s.x, s.y); });
+  el.addEventListener("pointerup", () => { ready = start; stop(); });
+  el.addEventListener("click", () => { const s = ready; ready = null; if (s) on.tap(s.x, s.y); });
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
