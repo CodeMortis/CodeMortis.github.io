@@ -2,7 +2,7 @@
 // Скачивание картинок сетки и списка матчей.
 // Страницы раздела, из которых получится картинка. В «Списке» нет таблиц и страниц, где соперники ещё не определены.
 function pagesOf(S, kind) {
-  const all = Array.from({ length: S.count }, (_, i) => i);
+  const all = [...Array(S.count).keys()];
   if (kind !== "list") return all;
   if (S.kind === "table" || !S.count) return [];
   return S.kind === "round" ? (listed(S.page(0)).length ? all : []) : all.filter(i => listed(S.page(i)).length);
@@ -12,13 +12,13 @@ let picked = null; // отмеченные группы Mixer, пока окно
 function saveMenu() { picked = null; saveDialog(mode === "log" && view === "games" ? "list" : "grid"); }
 function saveDialog(kind) {
   const S = D.sections[sec], here = view === "games" && mode === "grid", mine = here ? pagesOf(S, kind) : [], n = D.sections.reduce((s, x) => s + pagesOf(x, kind).length, 0);
-  const item = (d, title, sub, k) => `<button class="item" data-d="${d}"><span><b>${title}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><em>${pics(k)}</em></button>`;
+  const line = (d, title, sub, k) => item(`data-d="${d}"`, title, sub, pics(k));
   const note = kind === "grid" ? "Сетка или таблица. Следующий матч обведён и подписан." : "Только матчи, где уже известны обе стороны.";
-  const body = solo(T) ? mixSaveBody(kind) : (mine.includes(pg) ? item("one", "То, что на экране", S.title + (S.count > 1 ? ", часть " + (pg + 1) : ""), 1) : "") + (mine.length > 1 ? item("sec", "Весь раздел", S.title, mine.length) : "")
-    + (!n ? '<p class="note">Пока нет матчей, где известны обе стороны.</p>' : n <= 300 ? item("all", "Весь турнир", "", n) : `<p class="note">Весь турнир занял бы ${pics(n)}. Скачивайте его по разделам: откройте нужный в разделе «Матчи».</p>`);
-  dialog(`<h2>Скачать картинки</h2><div class="two">${[["grid", "Сетка"], ["list", "Список"]].map(([k, l]) => `<button data-d="kind-${k}" aria-pressed="${k === kind}">${l}</button>`).join("")}</div><p class="note">${note}</p>${body}
+  const body = solo(T) ? mixSaveBody(kind) : (mine.includes(pg) ? line("one", "То, что на экране", S.title + (S.count > 1 ? ", часть " + (pg + 1) : ""), 1) : "") + (mine.length > 1 ? line("sec", "Весь раздел", S.title, mine.length) : "")
+    + (!n ? '<p class="note">Пока нет матчей, где известны обе стороны.</p>' : n <= 300 ? line("all", "Весь турнир", "", n) : `<p class="note">Весь турнир занял бы ${pics(n)}. Скачивайте его по разделам: откройте нужный в разделе «Матчи».</p>`);
+  dialog(`<h2>Скачать картинки</h2>${pair([["grid", "Сетка"], ["list", "Список"]], kind, 'data-d="kind"')}<p class="note">${note}</p>${body}
     <div class="acts"><button class="btn ghost" data-d="x">Отмена</button>${solo(T) ? '<button class="btn" data-d="mix"></button>' : ""}</div>`, (act, b) => {
-    if (act.startsWith("kind-")) { if (solo(T)) picked = mixSavePicked(); return saveDialog(act.slice(5)); }
+    if (act === "kind") { if (solo(T)) picked = mixSavePicked(); return saveDialog(b.dataset.v); }
     if (act === "stage") return mixSaveStage(b);
     const list = act === "one" ? [[S, pg]] : (act === "mix" ? mixSavePicked().map(i => D.sections[i]) : act === "sec" ? [S] : D.sections).flatMap(s => pagesOf(s, kind).map(i => [s, i]));
     if (!list.length) return;
@@ -43,6 +43,6 @@ async function saveImages(list, kind) {
         if (r !== "ok") return toast("Не удалось сохранить картинку. Проверьте свободное место.");
       } else { const a = document.createElement("a"); a.href = url; a.download = file; a.click(); }
     }
-    toast(native ? "" : "Картинки скачаны");
+    toast(native ? "Картинки сохранены в галерею, альбом Turnir" : "Картинки скачаны");
   } finally { saving = false; }
 }
