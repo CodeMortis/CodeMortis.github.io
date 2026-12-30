@@ -8,9 +8,9 @@ button{border:0;background:none;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--redtext);outline-offset:2px}
 b,h1,h2,h3,q,.top small,.item small{overflow-wrap:anywhere}
-.top>div,.fmt span,.game span,.item span,.nextup span,.grp span,.pk span,#toast span{flex:1;min-width:0}
-.fmt b,.fmt small,.game b,.game em,.game small,.item b,.item small,.nextup b,.nextup small,.grp b,.grp small,.pk b,.pk small,.champ b,.champ small,.top small{display:block}
-.item em,.game em,.st{font-style:normal}
+.top>div,.fmt span,.item span,.need span,.pk span,#toast span{flex:1;min-width:0}
+.fmt b,.fmt small,.item b,.item small,.need b,.need small,.pk b,.pk small,.champ b,.champ small,.top small{display:block}
+.item em,.st,.pos{font-style:normal}
 
 /* Каркас: панель разделов, страница, круглые кнопки, сообщение */
 #app{height:100dvh;display:flex;position:relative;overflow:hidden}
@@ -50,11 +50,8 @@ b,h1,h2,h3,q,.top small,.item small{overflow-wrap:anywhere}
 .fit{min-height:48px;padding:0 4px;font-weight:700;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg button{flex:1 0 auto;min-height:50px;min-width:44px;padding:0 6px;font-size:15px;white-space:nowrap}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:10px 12px 0}
-.chips::-webkit-scrollbar{display:none}
-.chips button{flex:none;min-height:48px;padding:0 14px;font-size:14px}
-.seg button,.chips button{background:var(--deep);font-weight:600;border-radius:var(--r)}
-.seg button[aria-pressed="true"],.chips button[aria-pressed="true"]{background:var(--red);color:#fff}
+.seg button,.rounds button{background:var(--deep);font-weight:600;border-radius:var(--r)}
+.seg button[aria-pressed="true"],.rounds button[aria-current]{background:var(--red);color:#fff}
 .seg button[aria-pressed="true"]{font-weight:800}
 .two{display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;background:var(--deep);border-radius:14px}
 .two button{min-height:44px;border-radius:10px;font-weight:600;color:var(--mute);transition:background .2s,color .2s}
@@ -71,9 +68,9 @@ textarea::placeholder{color:var(--mute);opacity:1}
 .sub{font-weight:700;font-size:16px;color:var(--mute);margin:20px 0 8px}
 
 /* Карточки и строки */
-.cupcard,.fmt,.game,.grp,.nextup,.org,.sheet,.recap,.mcard{background:var(--plate);border:var(--line);border-radius:var(--r)}
-.cupcard,.fmt,.mcard,.champ{border-radius:16px}
-.fmt,.game,.grp,.item,.pk,.nextup{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+.cupcard,.fmt,.sheet,.recap,.duo,.rank{background:var(--plate);border:var(--line);border-radius:var(--r)}
+.cupcard,.fmt,.champ{border-radius:16px}
+.fmt,.item,.pk,.need{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
 .cupcard{display:grid;width:100%;text-align:left;gap:2px;padding:14px 16px;margin-bottom:10px}
 .cupcard:active{opacity:.85}
 .cupcard[aria-current]{border:2px solid var(--red);padding:13px 15px}
@@ -93,12 +90,6 @@ textarea::placeholder{color:var(--mute);opacity:1}
 .item{min-height:56px;padding:10px 0;border-top:var(--line)}
 .item small,.item em{font-size:14px;color:var(--mute)}
 .item em{flex:none}
-.game{margin-bottom:8px;padding:10px 12px}
-.game b,.game em{font-size:15px;overflow-wrap:anywhere}
-.game b{font-weight:600}
-.game em,.game small{color:var(--mute)}
-.game small{margin-top:4px;font-size:12px}
-.game strong{flex:none;padding:8px 10px;background:var(--yel);color:var(--on);font-size:18px;font-weight:700;line-height:1;border-radius:10px}
 .champ{background:var(--yel);color:var(--on);margin:0 0 12px;padding:12px 14px}
 .champ small{font-weight:600;font-size:13px}
 .champ b{font-size:26px;line-height:1.15;font-weight:700}
@@ -106,7 +97,7 @@ textarea::placeholder{color:var(--mute);opacity:1}
 .podium li{padding:4px 0;font-size:18px;font-weight:700}
 .podium li b{font-size:18px}
 .podium li span{display:block;font-size:13px;font-weight:500;opacity:.8}
-dialog :focus-visible,.fmt:focus-visible,.cupcard:focus-visible,.game:focus-visible{outline-color:var(--text);outline-offset:-5px}
+dialog :focus-visible,.fmt:focus-visible,.cupcard:focus-visible{outline-color:var(--text);outline-offset:-5px}
 
 /* Создание и настройки */
 .steps{display:flex;gap:6px;padding:0;list-style:none;margin:4px 0 12px}
@@ -132,17 +123,71 @@ dialog :focus-visible,.fmt:focus-visible,.cupcard:focus-visible,.game:focus-visi
 .set p:not(.err)+.btn,.set .check{margin-top:0}
 .set .seg+.check,.set .check+.check{margin-top:8px}
 
-/* Сетка, таблицы, ввод счёта */
-.pager{display:flex;align-items:center;margin-top:8px;font-size:14px}
-.pager span{flex:1;text-align:center;font-weight:600}
-.pager button:disabled{opacity:.3}
-.scroll{overflow-x:auto;margin:4px -12px 0}
-.scroll canvas{display:block;margin:0 auto;touch-action:manipulation;-webkit-touch-callout:none}
-.under{min-height:52px;margin-bottom:12px;padding-right:72px}
-.under .note{margin:0}
-.under .fit{display:block;margin-top:2px;font-size:15px}
+/* Матчи: строка раундов, матч, сетка на вылет */
+.page[data-v=games]{padding-bottom:40vh}
+.tip{margin:0 0 4px}
+.rounds{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:8px 12px;background:var(--bg);border-bottom:var(--line)}
+.rounds::-webkit-scrollbar,.tree::-webkit-scrollbar{display:none}
+.rounds button{flex:none;min-width:48px;min-height:44px;padding:0 13px;font-size:15px;transition:background .2s,color .2s}
+.rounds span{flex:none;margin:0 2px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
+.rounds span:first-child{margin-left:0}
+.blk{padding-top:18px}
+.blk+.blk{padding-top:30px}
+.blk h2{font-size:20px;font-weight:700}
+.blk h3{font-size:15px;font-weight:700}
+.in:not(.tree) h3{margin:18px 0 0;color:var(--mute)}
+.deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px 16px;margin-top:10px}
+.mt{-webkit-touch-callout:none}
+.mt>small{display:block;height:20px;padding-left:2px;font-size:12px;line-height:16px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duo{overflow:hidden}
+.side{display:flex;align-items:center;gap:8px;width:100%;height:45px;padding:0 6px 0 12px;text-align:left;touch-action:manipulation;transition:background .15s}
+.side+.side{border-top:var(--line)}
+.side:disabled{cursor:default}
+.side:not(:disabled):active{background:var(--deep)}
+.side:focus-visible{outline-offset:-4px;border-radius:var(--r)}
+.side b{flex:1;min-width:0;font-size:15px;font-weight:600}
+.side b span{display:flex;white-space:pre}
+.side i{overflow:hidden;text-overflow:ellipsis;font-style:normal}
+.side u{flex:none;text-decoration:none}
+.side output{flex:none;display:grid;place-items:center;min-width:34px;height:33px;padding:0 6px;border-radius:9px;background:var(--deep);font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.side.won b{font-weight:700}
+.side.won output,.pos.up{background:var(--yel);color:var(--on)}
+.side.lost,.side.tbd{color:var(--mute)}
+.side.lost b{font-weight:500}
+.side.tbd b{font-size:13px;font-weight:500}
+.side.lost output{background:none}
+.mt.hot .duo,.mt.live .duo{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.mt.hot>small,.mt.live>small{color:var(--redtext);font-weight:700}
+.trio .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.trio .side{height:76px;padding:0 5px 0 10px;gap:4px}
+.trio .side+.side{border-top:0;border-left:var(--line);flex-direction:row-reverse;padding:0 10px 0 5px;text-align:right}
+.trio .side+.side b span{justify-content:flex-end}
+.trio .side b{font-size:14px;line-height:1.4}
+.trio .side output{min-width:28px;padding:0}
+.tree{overflow:auto hidden;margin:6px -12px 0;scrollbar-width:none;scroll-snap-type:x mandatory;scroll-padding-left:12px;overscroll-behavior-x:contain}
+.lanes{position:relative}
+.lanes h3{position:absolute;top:0;height:36px;display:flex;align-items:center;justify-content:space-between;scroll-snap-align:start;scroll-snap-stop:always}
+.lanes h3 small{font-size:13px;font-weight:500;color:var(--mute)}
+.lanes .mt{position:absolute;top:0}
+.lanes svg{position:absolute;inset:0;width:100%;height:100%}
+.lanes path{fill:none;stroke:var(--edge);stroke-width:2;stroke-linejoin:round}
+.lanes .way{stroke:var(--red);stroke-width:2.5}
+.tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:0 16px}
+.pos{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:7px;font-weight:700}
+.rank{margin-top:8px;overflow:hidden}
+.rank button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 14px 4px 8px;text-align:left}
+.rank button+button{border-top:var(--line)}
+.rank button:active{background:var(--deep)}
+.rank b{flex:1;min-width:0;font-weight:600}
+.gst{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:14px;color:var(--mute)}
+.gst .st{color:var(--text)}
+.need{gap:10px;margin-top:14px;padding:12px 12px 12px 14px;background:var(--plate);border:2px solid var(--red);border-radius:var(--r)}
+.need b{font-weight:700;line-height:1.25}
+.need small{margin-top:2px;font-size:13px;color:var(--mute)}
+.need .btn{flex:none;min-height:48px;padding:0 16px;font-size:15px}
+
+/* Таблицы и окна счёта */
 .sheet{margin-top:12px;overflow-x:auto;padding:2px 6px}
-#body>.game:last-child,#body>.btn{margin-bottom:20px}
 .tb{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
 .tb th{font-weight:600;color:var(--mute);font-size:12px;padding:8px 3px}
 .tb td{text-align:center;border-top:var(--line);white-space:nowrap;padding:11px 3px}
@@ -151,19 +196,8 @@ dialog :focus-visible,.fmt:focus-visible,.cupcard:focus-visible,.game:focus-visi
 .tb td:last-child{font-size:14px;font-weight:700}
 .elo tbody tr{cursor:pointer}
 .elo td button{text-align:left;min-height:24px}
-/* Табличка матча: нажатие на сторону даёт ей раунд */
-.mcard{margin-top:10px;padding:4px 10px 10px}
-.mhead{display:flex;align-items:center;flex-wrap:wrap;column-gap:14px}
-.mhead small{flex:1 1 150px;min-width:0;padding:8px 0;font-size:13px;color:var(--mute)}
-.mhead .fit{font-size:14px;min-height:44px}
-.hits,.picks,.field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.hits button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:72px;padding:8px 12px;background:var(--deep);border-radius:12px;text-align:left;touch-action:manipulation}
-.hits button:active,.picks button[aria-pressed="true"],.half.win{background:var(--yel);color:var(--on)}
-.hits b{min-width:0;font-size:15px;font-weight:600;line-height:1.3}
-.hits output{flex:none;font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-.hits span,.picks span{display:block}
-.trio button{flex-direction:column;align-items:stretch;text-align:center}
-.trio b{font-size:14px}
+.picks,.field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.picks span{display:block}
 
 /* Окна */
 dialog{width:100%;max-width:480px;max-height:90vh;overflow:auto;border:0;margin:auto auto 0;background:var(--plate);color:var(--text);border-radius:24px 24px 0 0;padding:22px 16px 18px}
@@ -201,21 +235,10 @@ dialog .note{margin:10px 0 6px}
 .duel .err{margin:10px 0 0}
 
 /* Mixer */
-.nextup{gap:10px;margin-top:10px;padding:8px 8px 8px 14px}
-.nextup small{font-size:12px;color:var(--mute)}
-.nextup b{font-size:15px;font-weight:600;line-height:1.25}
-.nextup .btn{flex:none;min-height:48px;padding:0 16px;font-size:15px}
-.grp{gap:10px;min-height:64px;padding:10px 14px;margin-top:8px}
-.grp b{font-weight:600}
-.grp small,.pk small{font-size:13px;color:var(--mute)}
 .st{flex:none;font-size:12px;font-weight:600;padding:5px 9px;border-radius:9px;background:var(--deep)}
 .st.wait{background:none;border:var(--line);color:var(--mute)}
 .st.tie{background:var(--red);color:#fff}
 .st.ok{background:var(--yel);color:var(--on)}
-.org{margin-top:20px;padding:14px 14px 4px}
-.org h2{font-size:16px;font-weight:700;margin-bottom:8px}
-.org .item{font-size:15px}
-.org .item:first-of-type,.evs li:first-child{border-top:0}
 .evs{list-style:none;padding:0;margin-bottom:8px}
 .evs li{display:grid;gap:2px;padding:12px 0;border-top:var(--line);font-size:14px}
 .evs small{font-size:12px}
@@ -241,6 +264,7 @@ dialog .note{margin:10px 0 6px}
 @media (max-height:620px){.plus{min-height:150px}.plus output{font-size:64px}}
 @media (min-width:700px){.page{padding-left:28px;padding-right:96px}}
 @media (min-width:900px){
+.page[data-v=games]{padding-left:32px;padding-right:32px}
 .rail{width:96px}
 .rail button{font-size:13px}
 .page{padding-left:max(32px,calc((100% - 860px)/2));padding-right:max(32px,calc((100% - 860px)/2))}
@@ -248,7 +272,6 @@ dialog .note{margin:10px 0 6px}
 .fabs{right:32px;bottom:32px}
 dialog{margin:auto;max-width:520px;border-radius:24px}
 #toast{left:auto;right:112px;bottom:40px;min-width:320px}
-.scroll{margin-left:0;margin-right:0}
-.cupcard:hover,.grp:hover,.game:hover,.btn:hover,.fab:hover{opacity:.88}
+.cupcard:hover,.btn:hover,.fab:hover{opacity:.88}
 }
 @media (prefers-reduced-motion:reduce){#toast,.mark,.fab,.rail button{transition:none}dialog[open]{animation:none}}

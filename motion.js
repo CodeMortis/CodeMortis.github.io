@@ -11,23 +11,17 @@ function swapPage(oldEl, newEl, dx, dy) {
   a.onfinish = a.oncancel = () => oldEl.remove();
 }
 
-// Нажатие срабатывает по click, удержание через полсекунды. Сдвиг пальца отменяет и то и другое.
-// Именно click, а не pointerup: иначе click придёт уже в окно, открытое нажатием, и закроет его.
-function bindTaps(el, on) {
-  let start = null, timer = null, ready = null;
-  const stop = () => { clearTimeout(timer); start = null; };
-  const events = {
-    pointerdown(e) {
-      if (!e.isPrimary || e.button) return;
-      const s = { x: e.offsetX, y: e.offsetY, cx: e.clientX, cy: e.clientY };
-      stop(); start = s; ready = null;
-      timer = setTimeout(() => { start = null; on.hold(s.x, s.y); }, 500);
-    },
-    pointermove(e) { if (start && Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 10) stop(); },
-    pointercancel: stop, pointerleave: stop,
-    pointerup() { ready = start; stop(); },
-    click() { const s = ready; ready = null; if (s) on.tap(s.x, s.y); },
-    contextmenu(e) { e.preventDefault(); }
-  };
-  for (const k in events) el.addEventListener(k, events[k]);
+// Удержание матча полсекунды. Сдвиг пальца отменяет его, а нажатие после удержания не срабатывает.
+function bindHold(el, fn) {
+  let at = null, timer = 0, held = false;
+  const stop = () => { clearTimeout(timer); at = null; };
+  el.addEventListener("pointerdown", e => {
+    const m = e.target.closest("[data-m]"); stop(); held = false;
+    if (!m || !e.isPrimary || e.button) return;
+    at = [e.clientX, e.clientY]; timer = setTimeout(() => { held = true; fn(m.dataset.m); }, 500);
+  });
+  el.addEventListener("pointermove", e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) stop(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(k => el.addEventListener(k, stop));
+  el.addEventListener("click", e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  el.addEventListener("contextmenu", e => { if (e.target.closest("[data-m]")) e.preventDefault(); });
 }
