@@ -1,6 +1,5 @@
 "use strict";
-// Экраны Mixer: обзор этапа, панель организатора, счёт по раундам, журнал. Логика в mixer.js.
-const MIX_COUNT_ERR = "Для Mixer нужно 6 игроков или от 9 до 999: из 7 или 8 неполную группу добрать некем.";
+// Экраны Mixer: обзор этапа, панель организатора, журнал. Логика в mixer.js.
 const mixPts = n => mixNum(n) + " " + (n % 1 ? "балла" : plural(n, "балл", "балла", "баллов"));
 const mixWhy = '<label class="f" for="why">Обоснование</label><input id="why" type="text" maxlength="200" placeholder="Обязательно, попадёт в журнал"><p class="err" role="alert"></p>';
 const mixActs = (yes, no) => `<div class="acts"><button class="btn ghost" data-d="x">${no || "Отмена"}</button>${yes ? `<button class="btn" data-d="ok">${yes}</button>` : ""}</div>`;
@@ -53,58 +52,18 @@ function mixRun(act, ok, how) {
   const r = mixAct(T, act);
   if (r.err) return mixErr(r.err);
   const go = () => {
-    const old = { res: T.res, mx: T.mx }, id = T.id, was = D.stages.length;
+    const back = snapshot(), was = D.stages.length;
     if (dlg.open) dlg.close();
-    T.mx = r.mx; setRes(r.res);
+    T.mx = r.mx; if (act.k) dropLive(act.k); setRes(r.res);
     if (D.stages.length !== was || act.type === "finish") { sec = D.now.at; pg = 0; }
-    else if (how === "jump") [sec, pg] = locate(D, mixKey(act.s, act.g, act.i)) || [sec, pg];
+    else if (how === "jump" && mode === "grid") follow(act.k);
     redraw(); if (D.stages.length !== was) slide(24);
     const p = act.type === "score" && D.now.pending;
     toast(p ? MIX_NEED[p.type] : ok,
-      act.type === "score" && (act.first || act.input) ? () => { if (!T || T.id !== id) return toast("Выберите этот турнир, чтобы отменить счёт"); T.mx = old.mx; setRes(old.res); if (view !== "new") redraw(); } : null);
+      act.first ? back : null);
   };
   if (r.lost) ask("Пересобрать следующие группы?", `Из-за правки меняется состав проходящих дальше. Будет сброшен счёт: ${r.lost} ${plural(r.lost, "матч", "матча", "матчей")}.`, "Изменить", go); else go();
 }
-const mixScoreText = (m, v) => `${mixNames(T, v[0] > v[1] ? m.A : m.B)} ${Math.max(...v)}:${Math.min(...v)}`;
-function mixQuick(m, v) {
-  if (D.done) return toast("Турнир завершён, исходы менять нельзя");
-  const fresh = m.done && Date.now() - m.at < MIX_INPUT_MS;
-  if (m.done && !fresh) return mixScore(m, false, v);
-  mixRun({ type: "score", s: m.s, g: m.g, i: m.i, v, first: !m.done, input: fresh }, mixScoreText(m, v), "quick");
-}
-
-// Окно счёта: отмечаем, кто взял каждый раунд. Для сыгранного матча это изменение исхода с обоснованием.
-function mixScore(m, jump, preset) {
-  if (D.done) return toast("Турнир завершён, исходы менять нельзя");
-  let seq = m.done && !preset ? m.rounds : "", v = preset || (m.done ? [m.sa, m.sb] : null);
-  const cnt = () => [...seq].reduce((a, c) => (a[+c]++, a), [0, 0]), full = () => Math.max(...cnt()) === 2;
-  const half = (ids, i) => `<div class="half"><button class="plus" data-d="+${i}" aria-label="${esc(mixNames(T, ids))}: раунд за ними"><b>${ids.map(p => esc(T.teams[p])).join("<br>")}</b><output></output></button></div>`;
-  dialog(`<p class="lab">${esc(m.label[0].toUpperCase() + m.label.slice(1))}</p><div class="field">${half(m.A, 0)}${half(m.B, 1)}</div>
-    <ol class="rds" aria-label="Раунды матча"><li>1</li><li>2</li><li>3</li></ol>
-    <p class="lab hint">Нажимайте на победителя каждого раунда. <button class="fit" data-d="back">Стереть</button></p>
-    <div class="res4">${["2:0", "2:1", "1:2", "0:2"].map(x => `<button data-d="${x}">${x}</button>`).join("")}</div>
-    ${m.done ? mixWhy : '<p class="err" role="alert"></p>'}${mixActs(m.done ? "Изменить исход" : "Сохранить")}`, a => {
-    if (a[0] === "+") { if (full()) seq = ""; seq += a[1]; v = cnt(); }
-    else if (a === "back") { seq = ""; v = null; }
-    else if (a.includes(":")) { seq = ""; v = a.split(":").map(Number); if (Math.min(...v) === 0) seq = v[0] ? "00" : "11"; }
-    else {
-      if (!v || Math.max(...v) !== 2) return mixErr("Матч идёт до двух побед: отметьте победителя каждого раунда.");
-      if (m.done && v[0] === m.sa && v[1] === m.sb) return mixErr("Исход тот же. Выберите другой или закройте окно.");
-      const why = $("#why", dlg) ? $("#why", dlg).value.trim() : "";
-      return mixRun({ type: "score", s: m.s, g: m.g, i: m.i, v, rounds: seq, why, needWhy: m.done, first: !m.done }, m.done ? "Исход изменён, баллы пересчитаны" : mixScoreText(m, v), jump ? "jump" : "");
-    }
-    paint();
-  }, "duel mixduel");
-  const paint = () => {
-    const s = v || [0, 0];
-    $$(".half", dlg).forEach((h, i) => { h.classList.toggle("win", s[i] === 2); $("output", h).textContent = s[i]; });
-    $$(".rds li", dlg).forEach((l, i) => { l.className = seq[i] ? (seq[i] === "0" ? "l" : "r") : ""; });
-    $$(".res4 button", dlg).forEach(b => b.setAttribute("aria-pressed", !!v && b.dataset.d === v.join(":")));
-    $(".err", dlg).textContent = "";
-  };
-  paint();
-}
-
 // За что игрок получил баллы
 function mixLedger(s, g, p) {
   const x = D.stages[s].states[g], rows = mixLedgerOf(T, s, g).filter(r => r.t === p), by = new Map();

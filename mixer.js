@@ -4,9 +4,8 @@
 // группа = {start, ids, kind: main | wait | extra, add, src, ms:[[a,b] x 10] | null, adj:{игрок: +0,5}}
 // Счета лежат в t.res, как у остальных форматов: [A, B, раунды A, раунды B, время, порядок раундов, изменён].
 // Баллы нигде не хранятся: они каждый раз считаются из счетов и adj.
-const MIX = 6, MIX_TOP = 3, MIX_INPUT_MS = 15000;
+const MIX = 6, MIX_TOP = 3;
 const mixKey = (s, g, i) => `m${s}g${g}_r${i}`;
-const mixCount = n => n >= MIX && n !== 7 && n !== 8; // из 7 и 8 игроков неполную группу добрать некем
 const mixNum = x => String(x).replace(".", ",");
 const mixNames = (t, ids) => ids.map(i => t.teams[i]).join(", ");
 
@@ -118,9 +117,9 @@ function mixAct(t0, act) {
     const [a, b] = G.ms[act.i], k = mixKey(act.s, act.g, act.i), old = t.res[k], [x, y] = act.v;
     if (Math.max(x, y) !== 2 || Math.min(x, y) > 1 || Math.min(x, y) < 0) return { err: "В матче до двух побед возможен счёт 2:0, 2:1, 1:2 или 0:2." };
     if (old && old[2] === x && old[3] === y && !act.rounds) return { res: t0.res, mx: t0.mx, lost: 0 };
-    t.res[k] = [a.join("-"), b.join("-"), x, y, act.input && old ? old[4] : now, act.rounds || "", old && !act.input ? true : !!(old && old[6])];
+    t.res[k] = [a.join("-"), b.join("-"), x, y, old ? old[4] : now, act.rounds || "", !!old]; // время первого ввода при правке сохраняется
     if (old && (old[2] !== x || old[3] !== y)) {
-      if (!act.input) log("Изменён исход матча", `${where(act.s, act.g)}, раунд турнира ${act.i + 1}: ${mixNames(t, a)} против ${mixNames(t, b)}, было ${old[2]}:${old[3]}, стало ${x}:${y}`, act.why);
+      log("Изменён исход матча", `${where(act.s, act.g)}, раунд турнира ${act.i + 1}: ${mixNames(t, a)} против ${mixNames(t, b)}, было ${old[2]}:${old[3]}, стало ${x}:${y}`, act.why);
       if (Object.keys(G.adj).length) { G.adj = {}; log("Сняты +0,5 балла", `${where(act.s, act.g)}: исход матча изменился, баллы пересчитаны`); }
       const r = mixPrune(t); if (r.err) return r; lost = r.lost;
     }

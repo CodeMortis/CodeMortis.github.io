@@ -2,11 +2,35 @@
 // Правила турниров. Сетка не хранится: она каждый раз вычисляется из настроек и внесённых счетов (t.res).
 // t = {id, name, format, teams, third, reset, draws, rounds, group:{fmt,size,adv,rounds}, po, res}
 // res[ключ] = [команда A, команда B, счёт A, счёт B, время]. Счёт действителен, пока в матче те же команды.
+// live[ключ] = [команда A, команда B, "010"]: матч идёт, цифра это сторона, взявшая раунд. В таблицы попадает только res.
+// bo: до скольких побед играют матч (1, 2, 3), 0 значит счёт очками. Mixer всегда до двух побед.
 const FORMATS = { se: "Single Elimination", de: "Double Elimination", rr: "Round Robin", sw: "Swiss", gp: "Группы + плей-офф", mx: "Mixer" };
 const SIZES = [8, 16, 32, 64, 128];
 const letter = i => i < 26 ? String.fromCharCode(65 + i) : letter(Math.floor(i / 26) - 1) + letter(i % 26);
 
-function swissMax(n) { return n <= 4 ? n - 1 : Math.min(n / 2, Math.log2(n) + 2); }
+const BYE = -1; // пустое место в сетке: соперник проходит дальше без игры
+
+function swissMax(n) { return n <= 4 ? n - 1 : Math.floor(Math.min(n / 2, Math.log2(n) + 2)); }
+// У турниров, созданных до появления bo, матч идёт до двух побед, а с ничьими счёт вносится очками
+const goalOf = t => t.format === "mx" ? 2 : t.bo == null ? (t.draws ? 0 : 2) : t.bo;
+const tally = seq => { const n = [0, 0]; for (const c of seq || "") n[+c]++; return n; };
+
+// Допустимое число участников. Пустая строка: число подходит.
+function countError(format, n) {
+  const range = (lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+  if (format === "mx") return range(6, 999) && n !== 7 && n !== 8 ? "" : "Для Mixer нужно 6 игроков или от 9 до 999: из 7 или 8 неполную группу добрать некем.";
+  if (format === "gp") return SIZES.includes(n) ? "" : "Для групп с плей-офф нужно 8, 16, 32, 64 или 128 команд.";
+  if (format === "sw") return range(4, 128) && n % 2 === 0 ? "" : "Для Swiss нужно чётное число команд от 4 до 128.";
+  const lo = format === "de" ? 3 : 2, hi = format === "rr" ? 999 : 128;
+  return range(lo, hi) ? "" : `Число команд должно быть от ${lo} до ${hi}.`;
+}
+
+// Места сетки на вылет. Если команд не степень двойки, лишние места первого раунда пустые и достаются в пару сильнейшим.
+const bracketSize = n => 2 ** Math.ceil(Math.log2(n));
+function bracketSlots(ids) {
+  let i = 0;
+  return seedOrder(bracketSize(ids.length)).map(seed => seed < ids.length ? ids[i++] : BYE);
+}
 
 // Порядок команд по местам в сетке: draw = list | seed | random
 function drawTeams(names, cfg, draw) {
@@ -17,13 +41,17 @@ function drawTeams(names, cfg, draw) {
   let order;
   if (cfg.format === "gp") order = snakeOrder(n, cfg.group.size);
   else if (cfg.format === "sw") order = names.map((_, i) => i % 2 ? n / 2 + (i - 1) / 2 : i / 2);
-  else order = seedOrder(n);
+  else order = seedOrder(bracketSize(n)).filter(x => x < n);
   return order.map(i => names[i]);
 }
 
 function result(t, m) {
   const x = t.res[m.k];
-  if (!x || m.a == null || m.b == null || x[0] !== m.a || x[1] !== m.b) return m;
+  if (!x || x[0] !== m.a || x[1] !== m.b) {
+    const l = t.live && t.live[m.k];
+    if (l && l[0] === m.a && l[1] === m.b) m.live = l[2];
+    return m;
+  }
   m.sa = x[2]; m.sb = x[3]; m.at = x[4]; m.done = true;
   if (m.sa !== m.sb) { m.w = m.sa > m.sb ? m.a : m.b; m.l = m.sa > m.sb ? m.b : m.a; }
   return m;
@@ -144,7 +172,9 @@ function elimination(t, D, pre, ent, kind, name) {
     const m = { k: `${pre}_${k}`, label: cap + label, s1, w1, s2, w2, a: s1 ? side(s1, w1) : a, b: s2 ? side(s2, w2) : b };
     if (m.a === undefined) m.a = null;
     if (m.b === undefined) m.b = null;
-    return result(t, m);
+    if (m.a !== BYE && m.b !== BYE) return result(t, m);
+    m.bye = true; m.w = m.a === BYE ? m.b : m.a; m.l = BYE; m.done = m.w != null;
+    return m;
   };
   for (let r = 0; r < K; r++) {
     U.push([]);
@@ -179,13 +209,15 @@ function elimination(t, D, pre, ent, kind, name) {
     if (t.third && K > 1) third = make("t", "матч за третье место", U[K - 2][0], false, U[K - 2][1], false);
     U.forEach((ms, r) => { if (r === K - 1 && third) all.push(third); all.push(...ms); });
   }
-  for (const m of all) { m.n = ++D.num; D.add(m); }
+  for (const m of all) if (!m.bye) { m.n = ++D.num; D.add(m); }
+  // если предыдущий матч пропущен из-за пустого места, подсказка ведёт к матчу до него
+  const hint = (s, w) => !s.bye ? (w ? "Победитель М" : "Проигравший М") + s.n : s.a === BYE ? s.s2 && hint(s.s2, s.w2) : s.s1 && hint(s.s1, s.w1);
   for (const m of all) {
-    if (m.s1) m.ha = (m.w1 ? "Победитель М" : "Проигравший М") + m.s1.n;
-    if (m.s2) m.hb = (m.w2 ? "Победитель М" : "Проигравший М") + m.s2.n;
+    if (m.s1) m.ha = hint(m.s1, m.w1);
+    if (m.s2) m.hb = hint(m.s2, m.w2);
     if (!m.s1 && m.a == null) m.ha = m.hb = "Из групп";
   }
-  D.open.push(limit => all.filter(m => m.a != null && m.b != null && !m.done).slice(0, limit));
+  D.open.push(limit => all.filter(m => !m.bye && m.a != null && m.b != null && !m.done).slice(0, limit));
 
   // Страницы: не больше 8 команд. Блоки раундов отсчитываются от финала, поэтому последняя страница всегда самая полная.
   const blocks = (rounds, len, teams, title, names) => {
@@ -220,15 +252,15 @@ function elimination(t, D, pre, ent, kind, name) {
 
   // Места
   const places = [];
-  const put = (team, from, to) => { if (team != null) places.push({ t: team, from, to: to || from }); };
+  const put = (team, from, to) => { if (team != null && team !== BYE) places.push({ t: team, from, to: to || from }); };
   const last = de ? (gf2 || gf) : U[K - 1][0];
   put(last.w, 1); put(last.l, 2);
   if (de) {
     let at = 3;
-    for (let r = L.length - 1; r >= 0; r--) { const c = L[r].length; L[r].forEach(m => put(m.l, at, at + c - 1)); at += c; }
+    for (let r = L.length - 1; r >= 0; r--) { const c = L[r].filter(m => !m.bye).length; L[r].forEach(m => put(m.l, at, at + c - 1)); at += c; }
   } else {
     if (third) { put(third.w, 3); put(third.l, 4); }
-    for (let r = K - 2; r >= 0; r--) if (!(third && r === K - 2)) { const c = U[r].length; U[r].forEach(m => put(m.l, c + 1, 2 * c)); }
+    for (let r = K - 2; r >= 0; r--) if (!(third && r === K - 2)) { const c = U[r].length; U[r].forEach(m => put(m.l, c + 1, c + U[r].filter(x => !x.bye).length)); }
   }
   return { places, done: !!last.done && (!third || !!third.done), champion: last.w };
 }
@@ -249,7 +281,7 @@ function derive(t) {
     const L = t.format === "rr" ? roundRobin(t, D, "", ids) : swiss(t, D, "", ids, t.rounds);
     leagueSections(D, L); D.leagues = [L]; byTable(L);
   } else {
-    let ent = ids, name = "", pre = "", kind = t.format, rest = [];
+    let ent = t.format === "gp" ? ids : bracketSlots(ids), name = "", pre = "", kind = t.format, rest = [];
     if (kind === "gp") {
       const { fmt, size, adv, rounds } = t.group, G = ids.length / size;
       D.leagues = [];
@@ -294,14 +326,15 @@ function seedOrderSpread(n) {
   return a;
 }
 
-// Внести (score = [a, b]) или убрать (null) счёт. Возвращает новые res и число сбрасываемых матчей.
-function applyScore(t, k, score) {
-  const before = derive(t), m = before.find(k), res = Object.assign({}, t.res);
-  if (score) res[k] = [m.a, m.b, score[0], score[1], Date.now()]; else delete res[k];
-  const after = derive(Object.assign({}, t, { res }));
+// Внести (score = [a, b]) или убрать (null) счёт. Возвращает новые res, число сбрасываемых матчей и готовый расчёт D, если его можно взять.
+// before: расчёт текущего турнира, если он уже есть. Время первого ввода при правке сохраняется.
+function applyScore(t, k, score, before) {
+  const m = (before || derive(t)).find(k), res = Object.assign({}, t.res), old = m.done && res[k];
+  if (score) res[k] = [m.a, m.b, score[0], score[1], old ? old[4] : Date.now()]; else delete res[k];
+  const D = derive(Object.assign({}, t, { res }));
   let lost = 0;
-  for (const x in res) if (x !== k && !after.isValid(x)) { delete res[x]; lost++; }
-  return { res, lost };
+  for (const x in res) if (x !== k && !D.isValid(x)) { delete res[x]; lost++; }
+  return { res, lost, D: lost ? null : D };
 }
 
 // Раздел и страница, на которых находится матч
