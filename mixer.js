@@ -42,6 +42,12 @@ function mixGroup(t, s, g) {
   const rows = mixRank([...pts].map(([p, n]) => ({ t: p, pts: n }))), full = !!G.ms && played === 10, tie = full ? mixTie(rows) : null;
   return { G, s, g, rows, played, full, tie, ok: full && !tie, top: full && !tie ? rows.slice(0, MIX_TOP).map(r => r.t) : [], losers: full && !tie ? rows.slice(MIX_TOP) : [] };
 }
+// Ничья на границе тройки без учёта +0,5: кто спорит и за сколько мест
+function mixRawTie(t, s, g) {
+  const G = t.mx.stages[s].groups[g], stages = [];
+  stages[s] = { groups: [] }; stages[s].groups[g] = Object.assign({}, G, { adj: {} });
+  return JSON.stringify(mixGroup({ res: t.res, mx: { stages } }, s, g).tie);
+}
 // Проигравшие групп src, которые сейчас никуда не проходят и нигде не играют
 function mixPool(t, states, src, skip) {
   const pool = new Map(), busy = new Set(t.mx.out);
@@ -120,7 +126,8 @@ function mixAct(t0, act) {
     t.res[k] = [a.join("-"), b.join("-"), x, y, old ? old[4] : now, act.rounds || "", !!old]; // время первого ввода при правке сохраняется
     if (old && (old[2] !== x || old[3] !== y)) {
       log("Изменён исход матча", `${where(act.s, act.g)}, раунд турнира ${act.i + 1}: ${mixNames(t, a)} против ${mixNames(t, b)}, было ${old[2]}:${old[3]}, стало ${x}:${y}`, act.why);
-      if (Object.keys(G.adj).length) { G.adj = {}; log("Сняты +0,5 балла", `${where(act.s, act.g)}: исход матча изменился, баллы пересчитаны`); }
+      // решение по ничьей остаётся в силе, если после правки спорят те же игроки за те же места
+      if (Object.keys(G.adj).length && mixRawTie(t0, act.s, act.g) !== mixRawTie(t, act.s, act.g)) { G.adj = {}; log("Сняты +0,5 балла", `${where(act.s, act.g)}: исход матча изменился, баллы пересчитаны`); }
       const r = mixPrune(t); if (r.err) return r; lost = r.lost;
     }
   } else if (act.type === "tie") {

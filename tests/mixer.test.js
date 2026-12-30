@@ -82,3 +82,20 @@ for (let n = 6; n <= 100; n++) if (!M.countError("mx", n)) for (let k = 0; k < 3
 for (let k = 0; k < 250; k++) { let n; do n = 6 + rnd(45); while (M.countError("mx", n)); run(n, true); }
 { const t0 = Date.now(), t = mk(999); M.derive(t); console.log("999 игроков:", Date.now() - t0, "мс"); }
 console.log("Mixer: все проверки пройдены. Встретились:", Object.keys(seen).join(", "), "| нечётное число групп осталось при игроков:", [...(seen.odd || [])].join(", ") || "нет");
+// правка исхода: +0,5 остаётся, если спорят те же игроки, и снимается, если ничья изменилась
+{
+  let kept = 0, dropped = 0;
+  for (let n = 0; n < 4000 && (kept < 20 || dropped < 20); n++) {
+    const t = mk(6);
+    for (let i = 0; i < 10; i++) act(t, { type: "score", s: 0, g: 0, i, v: WINS[rnd(4)] });
+    const tie = M.mixGroup(t, 0, 0).tie; if (!tie) continue;
+    act(t, { type: "tie", s: 0, g: 0, ids: tie.ids.slice(0, tie.need), why: "x" });
+    const top = M.mixGroup(t, 0, 0).top.join(); act(t, { type: "score", s: 0, g: 0, i: rnd(10), v: WINS[rnd(4)], why: "x", needWhy: true });
+    const G = t.mx.stages[0].groups[0], adj = G.adj; G.adj = {};
+    const raw = JSON.stringify(M.mixGroup(t, 0, 0).tie); G.adj = adj;
+    if (Object.keys(adj).length) { kept++; assert.strictEqual(raw, JSON.stringify(tie)); assert(M.mixGroup(t, 0, 0).ok); }
+    else { dropped++; assert.notStrictEqual(raw, JSON.stringify(tie)); }
+  }
+  assert(kept >= 20 && dropped >= 20, kept + " " + dropped);
+}
+console.log("Правка исхода: проверки пройдены");
