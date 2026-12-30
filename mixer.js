@@ -1,7 +1,6 @@
 "use strict";
 // Формат Mixer: игроки, группы по 6, в группе 10 матчей 3 на 3 со всеми разбиениями, трое лучших проходят дальше.
-// t.mx = {org, finished, out:[заменённые], stages:[{seeding, start, groups}], log, guests:[{p, who, at}]}
-// guests: с момента at под ником игрока p играет участник организатора who. На баллы не влияет, нужно для рейтинга в elo.js.
+// t.mx = {org, finished, out:[заменённые], stages:[{seeding, start, groups}], log}
 // группа = {start, ids, kind: main | wait | extra, add, src, ms:[[a,b] x 10] | null, adj:{игрок: +0,5}}
 // Счета лежат в t.res, как у остальных форматов: [A, B, раунды A, раунды B, время, порядок раундов, изменён].
 // Баллы нигде не хранятся: они каждый раз считаются из счетов и adj.
@@ -155,7 +154,6 @@ function mixAct(t0, act) {
     if (G.ms === null || mixGroup(t, act.s, act.g).full) return { err: "В этой группе уже сыграны все матчи." };
     if (mixSubs(t).length > 0) return { err: "Сначала выберите замену среди проигравших." };
     if (!act.who.trim()) return { err: "Напишите, кто выходит на замену." };
-    (mx.guests = mx.guests || []).push({ p: act.out, who: act.who.trim(), at: now });
     log("Замена от организатора", where(act.s, act.g) + ": под ником " + t.teams[act.out] + " играет " + act.who.trim(), act.why);
   } else if (act.type === "finish") {
     const s = mx.stages.length - 1, p = mixPending(t, s);

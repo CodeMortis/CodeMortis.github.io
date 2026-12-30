@@ -1,6 +1,6 @@
 "use strict";
 // Рейтинг Эло внутри одного турнира. Нигде не хранится: каждый раз считается заново по счетам из t.res в порядке игры.
-// Участник это номер из t.teams (игрок в Mixer, команда в остальных форматах) или "g0", "g1": замена из t.mx.guests.
+// Участник это номер из t.teams (игрок в Mixer, команда в остальных форматах). Матчи замены «от организатора» идут отсутствующему.
 const ELO_START = 1000, ELO_K = 32;
 
 function eloCalc(matches) {
@@ -75,23 +75,8 @@ function eloMatches(t, D) {
   for (const k of keys) {
     if (D.isValid(k)) {
       const m = D.find(k);
-      let a = m.A ? [...m.A] : [m.a];
-      let b = m.B ? [...m.B] : [m.b];
-
-      if (m.A) {
-        const guests = t.mx?.guests || [];
-        const swap = (p) => {
-          let lastIdx = -1;
-          for (let i = 0; i < guests.length; i++) {
-            if (guests[i].p === p && guests[i].at <= m.at) {
-              lastIdx = i;
-            }
-          }
-          return lastIdx !== -1 ? "g" + lastIdx : p;
-        };
-        a = a.map(swap);
-        b = b.map(swap);
-      }
+      const a = m.A ? [...m.A] : [m.a];
+      const b = m.B ? [...m.B] : [m.b];
 
       matches.push({
         a: a,
@@ -146,19 +131,18 @@ function eloTable(rows, name, label) {
   return `${header}${html}</tbody></table></div>`;
 }
 
-// Все участники турнира с рейтингом, от сильного к слабому. Замены от организатора идут отдельными строками.
-const eloName = (t, id) => typeof id === "string" ? t.mx.guests[+id.slice(1)].who + " (замена)" : t.teams[id];
+// Все участники турнира с рейтингом, от сильного к слабому.
 function eloRows(t, D) {
   const got = eloCalc(eloMatches(t, D));
   t.teams.forEach((_, i) => { if (!got.has(i)) got.set(i, { t: i, elo: ELO_START, p: 0, w: 0, log: [] }); });
-  return [...got.values()].sort((x, y) => y.elo - x.elo || y.w - x.w || String(x.t).localeCompare(String(y.t), "ru", { numeric: true }));
+  return [...got.values()].sort((x, y) => y.elo - x.elo || y.w - x.w || x.t - y.t);
 }
 function eloScreen() {
-  return `<p class="note">Все начинают турнир с ${ELO_START}. Нажмите на строку, чтобы увидеть изменения по матчам.</p>` + eloTable(eloRows(T, D), id => eloName(T, id), solo(T) ? "Игрок" : "Команда");
+  return `<p class="note">Все начинают турнир с ${ELO_START}. Нажмите на строку, чтобы увидеть изменения по матчам.</p>` + eloTable(eloRows(T, D), id => T.teams[id], solo(T) ? "Игрок" : "Команда");
 }
 function eloHistory(id) {
   const r = eloRows(T, D).find(x => String(x.t) === id), sign = d => d > 0 ? "+" + d : d < 0 ? "−" + -d : "0";
-  dialog(`<h2>${esc(eloName(T, r.t))}</h2><p>Рейтинг Эло: ${r.elo}</p>${r.log.length ? `<ul class="evs">${r.log.slice().reverse().map(x => {
+  dialog(`<h2>${esc(T.teams[r.t])}</h2><p>Рейтинг Эло: ${r.elo}</p>${r.log.length ? `<ul class="evs">${r.log.slice().reverse().map(x => {
     const m = D.find(x.k);
     return `<li><b>${sign(x.d)}</b><span>${esc(sideName(m, 0))} против ${esc(sideName(m, 1))}, ${m.sa}:${m.sb}. Стало ${x.elo}</span></li>`;
   }).join("")}</ul>` : "<p>Сыгранных матчей пока нет.</p>"}<div class="acts"><button class="btn" data-d="x">Закрыть</button></div>`, () => {});

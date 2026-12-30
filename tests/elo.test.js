@@ -1,7 +1,7 @@
 // Рейтинг Эло: формула, порядок матчей, замены, полные турниры. Запуск: node tests/elo.test.js
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const X = new Function(["util.js", "engine.js", "mixer-util.js", "mixer.js", "elo.js", "backup.js"].map(f => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n") +
-  "; return {derive,applyScore,mixStart,mixAct,mixPending,backupList,eloCalc,eloMatches,eloRows,eloTable,eloName};")();
+  "; return {derive,applyScore,mixStart,mixAct,mixPending,backupList,eloCalc,eloMatches,eloRows,eloTable};")();
 const mk = (format, n, o = {}) => Object.assign({ id: "x", name: "T", format, teams: Array.from({ length: n }, (_, i) => "T" + i), third: false, reset: true, draws: false, bo: 2, rounds: 3, group: null, po: "se", res: {}, live: {} }, o);
 const rnd = () => [[2, 0], [2, 1], [1, 2], [0, 2]][Math.floor(Math.random() * 4)];
 const calc = l => X.eloCalc(l), g = (a, b, sa, sb) => ({ a, b, sa, sb, k: "x" });
@@ -25,7 +25,7 @@ function check(t) {
   assert.strictEqual(rows.reduce((s, r) => s + r.elo - 1000, 0), 0);
   assert.strictEqual(rows.reduce((s, r) => s + r.p, 0), n * per);
   for (const r of rows) { assert.strictEqual(r.elo, 1000 + r.log.reduce((s, x) => s + x.d, 0)); r.log.forEach(x => assert(D.find(x.k) && Math.abs(x.d) <= 32)); }
-  const html = X.eloTable(rows, id => X.eloName(t, id), "Игрок"); assert(!/NaN|undefined|null/.test(html)); assert.strictEqual(html.split("<tr data-a").length - 1, rows.length);
+  const html = X.eloTable(rows, id => t.teams[id], "Игрок"); assert(!/NaN|undefined|null/.test(html)); assert.strictEqual(html.split("<tr data-a").length - 1, rows.length);
   return rows;
 }
 // все командные форматы до конца
@@ -50,8 +50,7 @@ for (const n of [6, 9, 12, 18]) {
     if (m) {
       const lost = t.mx.stages.length === 1 && !guest && D.played() === 4;
       if (lost) {
-        const before = X.eloRows(t, D).find(r => r.t === 0);
-        act(t, { type: "guest", s: 0, g: 0, out: 0, who: "<Аза>", why: "не пришёл", needWhy: true }); guest = before;
+        act(t, { type: "guest", s: 0, g: 0, out: 0, who: "<Аза>", why: "не пришёл", needWhy: true }); guest = true;
       }
       act(t, { type: "score", s: m.s, g: m.g, i: m.i, v: rnd() }); continue;
     }
@@ -61,10 +60,7 @@ for (const n of [6, 9, 12, 18]) {
   }
   Date.now = real;
   assert(X.derive(t).done);
-  const rows = check(t), old = rows.find(r => r.t === 0), g0 = rows.find(r => r.t === "g0");
-  assert.deepStrictEqual(old, guest); assert(g0.p > 0); assert.strictEqual(X.eloName(t, "g0"), "<Аза> (замена)");
-  assert(!X.eloTable(rows, id => X.eloName(t, id), "Игрок").includes("<Аза>"));
+  assert(guest); assert.strictEqual(check(t).length, n); // замена играет под ником отсутствующего, лишних строк нет
   assert.strictEqual(X.backupList(JSON.stringify({ list: [t] })).list.length, 1);
-  delete t.mx.guests; assert.strictEqual(check(t).length, n); // сохранение без записей о заменах
 }
 console.log("Проверки Эло пройдены");
