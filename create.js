@@ -3,14 +3,9 @@
 
 // ---------- Настройки турнира ----------
 function setup() {
-  const out = T.format === "gp" ? T.po : T.format, rules = [];
-  if (out === "se") rules.push(check("third", T.third, "Матч за третье место"));
-  if (out === "de") rules.push(check("reset", T.reset, "Повторный гранд-финал, если победит команда из нижней сетки"));
+  const rules = [ruleChecks(T, goalOf(T))];
   if (solo(T)) rules.push(`<p>Имя организатора попадает в журнал действий.</p><input id="org" type="text" maxlength="40" value="${esc(T.mx.org)}" aria-label="Имя организатора">`);
-  else {
-    rules.unshift(`<p>Матч играют</p>${seg("bo", GOALS, goalOf(T), "goal")}`);
-    if (goalOf(T) === 0 && canDraw(T.format)) rules.push(check("draws", T.draws, T.format === "gp" ? "В группах возможны ничьи" : "Возможны ничьи"));
-  }
+  else rules.unshift(`<p>Матч играют</p>${seg("bo", GOALS, goalOf(T), "goal")}`);
   put("setup", head("Настройки", T.name) + `
     <section class="set"><h2><label for="tn">Название</label></h2><input id="tn" type="text" maxlength="60" value="${esc(T.name)}"></section>
     <section class="set"><h2>Формат</h2><p>${esc(formatName(T))}, ${sizeN(T, T.teams.length)}</p><button class="btn ghost wide" data-a="reform">Изменить</button></section>
@@ -18,13 +13,20 @@ function setup() {
     <section class="set"><h2><label for="nt">${solo(T) ? "Игроки" : "Команды"}</label></h2><p>Меняйте названия, но не порядок строк: счета привязаны к строкам.</p><textarea id="nt">${esc(T.teams.join("\n"))}</textarea><p class="err" id="nerr" role="alert"></p><button class="btn wide" data-a="names">Сохранить названия</button></section>
     <section class="set"><button class="btn bad wide" data-a="del">Удалить турнир</button></section>`);
 }
+// Галочки правил, подходящих формату: общие для «Настроек» и создания
+function ruleChecks(t, goal) {
+  const f = t.format, out = f === "gp" ? t.po : f;
+  return (out === "se" ? check("third", t.third, "Матч за третье место") : "")
+    + (out === "de" ? check("reset", t.reset, "Повторный гранд-финал, если победит команда из нижней сетки") : "")
+    + (goal === 0 && canDraw(f) ? check("draws", t.draws, f === "gp" ? "В группах возможны ничьи" : "Возможны ничьи") : "");
+}
 function setRule(key, on, box) {
-  const t = Object.assign({}, T, { [key]: on }), d = derive(t);
+  const d = derive({ ...T, [key]: on });
   if (key === "draws" && !on && Object.keys(T.res).some(k => /_r\d/.test(k) && T.res[k][2] === T.res[k][3])) { box.checked = true; return toast("В турнире уже есть ничьи. Сначала исправьте их счёт."); }
   const lost = Object.keys(T.res).filter(k => !d.isValid(k)), go = () => { lost.forEach(k => delete T.res[k]); T[key] = on; setRes(T.res); toast("Правила сохранены"); };
   if (!lost.length) return go();
   box.checked = !on;
-  ask("Изменить правила?", `Будет сброшен счёт: ${lost.length} ${plural(lost.length, "матч", "матча", "матчей")}.`, "Изменить", () => { box.checked = on; go(); });
+  ask("Изменить правила?", `Будет сброшен счёт: ${matchesN(lost.length)}.`, "Изменить", () => { box.checked = on; go(); });
 }
 // Меняет длину матча. Внесённые счета остаются, начатые матчи сбрасываются, только если уже не подходят.
 function setGoal(v) {
@@ -32,9 +34,7 @@ function setGoal(v) {
     if (Object.values(T.res).some(x => x[2] === x[3])) return toast("В турнире уже есть ничьи. Сначала исправьте их счёт.");
     T.draws = false;
   }
-  const live = {};
-  for (const k in T.live) if (Math.max(...tally(T.live[k][2])) < v) live[k] = T.live[k];
-  T.bo = v; T.live = live;
+  T.bo = v; T.live = Object.fromEntries(Object.entries(T.live || {}).filter(([, x]) => Math.max(...tally(x[2])) < v));
   setRes(T.res); setup(); toast("Правила сохранены");
 }
 function names() {
@@ -43,8 +43,8 @@ function names() {
   if (!e) { T.teams = l; setRes(T.res); toast("Названия сохранены"); }
 }
 function reform() {
-  const g = T.group || { fmt: "rr", size: 4, adv: 2, rounds: 3 };
-  draft = { edit: T.id, name: T.name, format: T.format, n: T.teams.length, bo: solo(T) ? 2 : goalOf(T), third: T.third, reset: T.reset, draws: T.draws, rounds: T.rounds, g: Object.assign({}, g), po: T.po, org: T.mx ? T.mx.org : "", draw: "list", teams: T.teams.join("\n") };
+  const { name, format, third, reset, draws, rounds, po } = T;
+  draft = { ...blank(), edit: T.id, name, format, n: T.teams.length, bo: goalOf(T), third, reset, draws, rounds, po, g: { ...(T.group || GROUP) }, org: T.mx ? T.mx.org : "", teams: T.teams.join("\n") };
   step = 0; form(48);
 }
 function del() {
@@ -52,11 +52,12 @@ function del() {
 }
 
 // ---------- Создание ----------
+const GROUP = { fmt: "rr", size: 4, adv: 2, rounds: 3 };
+const blank = () => ({ name: "", format: "mx", n: 12, bo: 2, third: false, reset: true, draws: false, rounds: 3, g: { ...GROUP }, po: "se", org: "", draw: "list", teams: "" });
 function startNew() {
   prevActive = db.active; db.active = null; store();
   if (!draft || draft.edit) {
-    draft = { name: "", format: "mx", n: 12, bo: 2, third: false, reset: true, draws: false, rounds: 3, g: { fmt: "rr", size: 4, adv: 2, rounds: 3 }, po: "se", org: "", draw: "list", teams: "" };
-    step = 0;
+    draft = blank(); step = 0;
   }
   form(48);
 }
@@ -66,21 +67,18 @@ const groupSizes = n => [4, 8, 16, 32, 64].filter(s => s <= n / 2);
 const advOptions = (n, s) => [1, 2, 4, 8].filter(a => a < s && a * n / s >= 4);
 const roundOptions = n => { const lo = Math.min(3, n - 1, Math.max(2, n / 2)), out = []; for (let r = lo; r <= swissMax(n); r++) out.push([r, r]); return out; };
 const GOALS = [[1, "До 1 победы"], [2, "До 2 побед"], [3, "До 3 побед"], [0, "Счёт очками"]];
-const canDraw = f => f === "rr" || f === "sw" || f === "gp";
-const isTree = f => f === "se" || f === "de";
+const isTree = f => f === "se" || f === "de", canDraw = f => !isTree(f) && f !== "mx";
+const nextName = () => "Турнир " + (db.list.length + 1);
 const lines = s => s.split("\n").map(x => x.trim()).filter(Boolean);
 
 function fixDraft() {
+  const near = (v, n) => { const r = roundOptions(n).map(x => x[0]); return r.includes(v) ? v : Math.max(r[0], Math.min(Math.ceil(Math.log2(n)), r.at(-1))); };
   const d = draft, fit = (v, list) => list.includes(v) ? v : list.includes(2) ? 2 : list[0];
-  if (d.format === "sw" && !countError("sw", d.n)) {
-    const r = roundOptions(d.n).map(x => x[0]);
-    if (!r.includes(d.rounds)) d.rounds = Math.max(r[0], Math.min(Math.ceil(Math.log2(d.n)), r[r.length - 1]));
-  }
+  if (d.format === "sw" && !countError("sw", d.n)) d.rounds = near(d.rounds, d.n);
   if (d.format !== "gp" || countError("gp", d.n)) return;
   if (!groupSizes(d.n).includes(d.g.size)) d.g.size = 4;
   d.g.adv = fit(d.g.adv, advOptions(d.n, d.g.size));
-  const gr = roundOptions(d.g.size).map(x => x[0]);
-  if (!gr.includes(d.g.rounds)) d.g.rounds = Math.max(gr[0], Math.min(Math.log2(d.g.size), gr[gr.length - 1]));
+  d.g.rounds = near(d.g.rounds, d.g.size);
 }
 function form(dx) {
   fixDraft();
@@ -112,20 +110,17 @@ function stepSetup() {
       <label class="f">Команд в группе</label>${seg("g.size", groupSizes(d.n).map(x => [x, x]), d.g.size)}
       ${d.g.fmt === "sw" ? `<label class="f">Туров в группе</label>${seg("g.rounds", roundOptions(d.g.size), d.g.rounds)}` : ""}
       <label class="f">Из группы выходят</label>${seg("g.adv", advOptions(d.n, d.g.size).map(x => [x, x]), d.g.adv)}
-      <p class="note">${G} ${plural(G, "группа", "группы", "групп")} по ${d.g.size}, в плей-офф ${teamsN(d.g.adv * G)}.</p>
+      <p class="note">${groupsN(G)} по ${d.g.size}, в плей-офф ${teamsN(d.g.adv * G)}.</p>
       <label class="f">Формат плей-офф</label>${seg("po", [["se", "Single Elimination"], ["de", "Double Elimination"]], d.po)}`;
   }
-  const out = f === "gp" ? d.po : f;
-  if (out === "se") o += check("third", d.third, "Добавить матч за третье место");
-  if (out === "de") o += check("reset", d.reset, "Повторный гранд-финал, если победит команда из нижней сетки");
-  if (d.bo === 0 && canDraw(f)) o += check("draws", d.draws, f === "gp" ? "В группах возможны ничьи" : "Возможны ничьи");
+  o += ruleChecks(d, d.bo);
   return o + `<p class="err" id="err" role="alert"></p><div class="dock"><button class="btn wide" data-a="toteams">Дальше</button></div>`;
 }
 function stepTeams() {
   const d = draft, f = d.format, free = isTree(f) ? bracketSize(d.n) - d.n : 0, strong = "Первая команда списка встретится с последней, сильные сойдутся только в конце." + (free ? " Первый раунд без игры пройдут самые сильные." : "");
   const seedNote = { se: strong, de: strong, sw: "В первом туре верхняя половина списка играет с нижней.", gp: "Команды расходятся по группам змейкой, поэтому силы групп близки." }[f];
-  const listNote = f === "gp" ? `Первые ${d.g.size} ${plural(d.g.size, "команда", "команды", "команд")} списка попадут в группу A, следующие в группу B и так далее.` : "Соседние в списке команды встретятся в первом матче" + (free ? ", кроме тех, кто проходит первый раунд без игры." : ".");
-  const recap = [["Название", d.name.trim() || "Турнир " + (db.list.length + 1)], ["Формат", formatName({ format: f, group: d.g, po: d.po })], [solo(d) ? "Игроков" : "Команд", d.n]];
+  const listNote = f === "gp" ? `Первые ${teamsN(d.g.size)} списка попадут в группу A, следующие в группу B и так далее.` : "Соседние в списке команды встретятся в первом матче" + (free ? ", кроме тех, кто проходит первый раунд без игры." : ".");
+  const recap = [["Название", d.name.trim() || nextName()], ["Формат", formatName({ format: f, group: d.g, po: d.po })], [solo(d) ? "Игроков" : "Команд", d.n]];
   return `<label class="f" for="tm">${solo(d) ? "Игроки, по одному в строке" : "Команды, по одной в строке"}</label><textarea id="tm" placeholder="Пустые места станут «${AUTO_NAME}1», «${AUTO_NAME}2» и так далее. Названия можно поменять позже.">${esc(d.teams)}</textarea><p class="note" id="cnt"></p>
     ${f === "rr" ? "" : solo(d) ? `<label class="f">Посев первого этапа</label>${seg("draw", [["list", "По списку"], ["random", "Случайно"]], d.draw === "random" ? "random" : "list")}<p class="note">${d.draw === "random" ? "Приложение перемешает игроков и разобьёт на группы по 6." : "Первые 6 игроков списка попадут в группу A, следующие в группу B и так далее."} Для следующих этапов посев выбирается отдельно.</p>` : `<label class="f">Расстановка</label>${seg("draw", [["list", "По списку"], ["seed", "По силе"], ["random", "Случайно"]], d.draw)}<p class="note">${d.draw === "seed" ? "Впишите команды от сильной к слабой. " + seedNote : d.draw === "list" ? listNote : "Приложение перемешает команды при создании."}</p>`}
     <dl class="recap" style="margin-top:24px">${recap.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
@@ -144,8 +139,8 @@ function counts() {
 }
 // Что получится при таком числе участников
 function countNote(f, n) {
-  if (f === "mx") { const G = Math.ceil(n / 6); return `${G} ${plural(G, "группа", "группы", "групп")} на первом этапе${n % 6 ? `, в последней ${n % 6} из 6` : ""}`; }
-  if (f === "rr") { const r = rrRounds(n), m = n * (n - 1) / 2; return `${r} ${plural(r, "тур", "тура", "туров")}, ${m} ${plural(m, "матч", "матча", "матчей")}`; }
+  if (f === "mx") { const G = Math.ceil(n / 6); return `${groupsN(G)} на первом этапе${n % 6 ? `, в последней ${n % 6} из 6` : ""}`; }
+  if (f === "rr") { const r = rrRounds(n), m = n * (n - 1) / 2; return `${r} ${plural(r, "тур", "тура", "туров")}, ${matchesN(m)}`; }
   if (isTree(f)) { const free = bracketSize(n) - n; return free ? `Без игры в первом раунде: ${teamsN(free)}` : "Все команды играют с первого раунда"; }
   return "";
 }
@@ -165,12 +160,12 @@ function create() {
   }
   if (err) { $("#err").textContent = err; $("#err").scrollIntoView({ block: "center" }); return; }
   const t = {
-    id: Date.now().toString(36), name: d.name.trim() || "Турнир " + (db.list.length + 1), format: d.format, third: d.third, reset: d.reset, draws: d.draws && d.bo === 0 && canDraw(d.format), bo: d.bo,
-    rounds: d.rounds, group: d.format === "gp" ? Object.assign({}, d.g) : null, po: d.po, res: {}, live: {}
+    id: Date.now().toString(36), name: d.name.trim() || nextName(), format: d.format, third: d.third, reset: d.reset, draws: d.draws && d.bo === 0 && canDraw(d.format), bo: d.bo,
+    rounds: d.rounds, group: d.format === "gp" ? { ...d.g } : null, po: d.po, res: {}, live: {}
   };
   t.teams = drawTeams(names, t, d.draw);
   if (solo(t)) t.mx = mixStart(t, d.draw === "random" ? "random" : "list", d.org.trim());
   if (!d.edit) { db.list.unshift(t); draft = null; return openCup(t.id); }
   const n0 = Object.keys(T.res).length + Object.keys(T.live || {}).length, go = () => { t.id = d.edit; db.list[db.list.indexOf(T)] = t; draft = null; openCup(t.id); };
-  if (n0) ask("Построить заново?", `Внесённые счета сбросятся: ${n0} ${plural(n0, "матч", "матча", "матчей")}.`, "Построить", go); else go();
+  if (n0) ask("Построить заново?", `Внесённые счета сбросятся: ${matchesN(n0)}.`, "Построить", go); else go();
 }

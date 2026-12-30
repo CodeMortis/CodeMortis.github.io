@@ -18,4 +18,7 @@
 Single Elimination, Double Elimination, Round Robin, Swiss, группы с плей-офф и Mixer. Формат выбирается при создании турнира.
 
 Проверка кода
-Нужен Node.js: node tests/engine.test.js, node tests/mixer.test.js, node tests/new.test.js.
+Нужен Node.js: node tests/engine.test.js, node tests/mixer.test.js, node tests/new.test.js, node tests/elo.test.js.
+
+Приложение для Android
+Собирается из этих же файлов. Отличия спрятаны за window.Bridge: сохранение, картинки, копия и плавающее окно.

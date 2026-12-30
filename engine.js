@@ -72,31 +72,31 @@ function standings(ids, results) {
 }
 
 // ---------- Таблицы: Round Robin и Swiss ----------
-function pageOf(list, i, size) { return list.slice(i * size, (i + 1) * size); }
+const pageOf = (list, i, size) => list.slice(i * size, (i + 1) * size);
 
 function leagueSections(D, L, name) {
   const pre = name ? name + ": " : "";
-  const n = L.ids.length, small = L.kind === "rr" && n <= 8;
+  const n = L.ids.length, small = L.kind === "rr" && n <= 8, pages = Math.ceil(n / 8);
   D.sections.push({
-    title: pre + "таблица", stage: name || "", short: "Таблица", kind: "table", count: Math.ceil(n / 8) + (small ? 1 : 0),
+    title: pre + "таблица", stage: name || "", short: "Таблица", kind: "table", count: pages + small,
     page: i => small && i === 1 ? { type: "cross", title: pre + "результаты", L }
       : { type: "table", title: pre + "таблица", rows: pageOf(L.table, i, 8), adv: L.adv, off: i * 8 }
   });
   for (let r = 0; r < L.nRounds; r++) D.sections.push({
-    title: pre + "тур " + (r + 1), stage: name || "", short: "Тур " + (r + 1), kind: "round", count: Math.ceil(n / 8),
-    page: i => ({ type: "round", title: pre + "тур " + (r + 1), ms: pageOf(L.round(r), i, 4), rest: i === Math.ceil(n / 8) - 1 ? L.rest(r) : null })
+    title: pre + "тур " + (r + 1), stage: name || "", short: "Тур " + (r + 1), kind: "round", count: pages,
+    page: i => ({ type: "round", title: pre + "тур " + (r + 1), ms: pageOf(L.round(r), i, 4), rest: i === pages - 1 ? L.rest(r) : null })
   });
 }
 
 function roundRobin(t, D, pre, ids, name) {
-  const n = ids.length, half = Math.floor(n / 2), slots = Math.ceil(n / 2);
+  const n = ids.length, half = Math.floor(n / 2);
   const nRounds = rrRounds(n), total = n * (n - 1) / 2, base = D.num;
   const res = D.byStage[pre] || [];
   const L = {
     kind: "rr", ids, nRounds, total, played: res.length, res,
     round(r) {
       const out = [];
-      for (let i = 0; i < slots; i++) {
+      for (let i = 0; i < n / 2; i++) {
         const p = rrPair(n, r, i);
         if (p) out.push(result(t, { k: `${pre}_r${r}i${i}`, a: ids[p[0]], b: ids[p[1]], n: base + r * half + out.length + 1, label: (name ? name + ", " : "") + "тур " + (r + 1), draw: t.draws }));
       }
@@ -134,15 +134,14 @@ function pairSwiss(order, met) {
     return false;
   })();
   if (out.length * 2 === order.length) return out;
-  return order.reduce((acc, x, i) => (i % 2 ? acc[acc.length - 1].push(x) : acc.push([x]), acc), []);
+  return order.flatMap((x, i) => i % 2 ? [] : [[x, order[i + 1]]]);
 }
 
 function swiss(t, D, pre, ids, nRounds, name) {
   const half = ids.length / 2, met = new Set(), valid = [], rounds = [], base = D.num;
   let order = ids, ready = true;
   for (let r = 0; r < nRounds; r++) {
-    const pairs = !ready ? null : r ? pairSwiss(order, met) : pairSwiss(ids, met);
-    const ms = [];
+    const pairs = ready ? pairSwiss(order, met) : null, ms = [];
     for (let i = 0; i < half; i++) {
       const [a, b] = pairs ? pairs[i] : [null, null];
       const m = result(t, { k: `${pre}_r${r}i${i}`, a, b, n: base + r * half + i + 1, label: (name ? name + ", " : "") + "тур " + (r + 1), draw: t.draws, ha: "после тура " + r, hb: "после тура " + r });
@@ -202,7 +201,7 @@ function elimination(t, D, pre, ent, kind, name) {
     }
     gf = make("g0", "гранд-финал", U[K - 1][0], true, L[R - 1][0], true);
     if (t.reset && gf.done && gf.w === gf.b) gf2 = make("g1", "повторный гранд-финал", null, 0, null, 0, gf.a, gf.b);
-    U[0].concat(L[0]).forEach(m => all.push(m));
+    all.push(...U[0], ...L[0]);
     for (let j = 0; j < K - 1; j++) all.push(...U[j + 1], ...L[2 * j + 1], ...(L[2 * j + 2] || []));
     all.push(gf); if (gf2) all.push(gf2);
   } else {
@@ -268,9 +267,9 @@ function elimination(t, D, pre, ent, kind, name) {
 // ---------- Сборка ----------
 function derive(t) {
   if (t.format === "mx") return deriveMixer(t);
-  const D = { t, sections: [], num: 0, finders: {}, open: [], byStage: {}, keys: new Map(), valid: 0 };
+  const D = { t, sections: [], num: 0, finders: {}, open: [], byStage: {}, keys: new Map() };
   D.add = m => D.keys.set(m.k, m);
-  for (const k in t.res) { const s = k.slice(0, k.indexOf("_")); (D.byStage[s] = D.byStage[s] || []).push(t.res[k]); }
+  for (const k in t.res) { const s = k.slice(0, k.indexOf("_")); (D.byStage[s] ||= []).push(t.res[k]); }
   const ids = t.teams.map((_, i) => i);
   let places = [], done = false, champions = [];
   const byTable = L => {
@@ -329,14 +328,15 @@ function seedOrderSpread(n) {
 // Внести (score = [a, b]) или убрать (null) счёт. Возвращает новые res, число сбрасываемых матчей и готовый расчёт D, если его можно взять.
 // before: расчёт текущего турнира, если он уже есть. Время первого ввода при правке сохраняется.
 function applyScore(t, k, score, before) {
-  const m = (before || derive(t)).find(k), res = Object.assign({}, t.res), old = m.done && res[k];
+  const m = (before || derive(t)).find(k), res = { ...t.res }, old = m.done && res[k];
   if (score) res[k] = [m.a, m.b, score[0], score[1], old ? old[4] : Date.now()]; else delete res[k];
-  const D = derive(Object.assign({}, t, { res }));
+  const D = derive({ ...t, res });
   let lost = 0;
   for (const x in res) if (x !== k && !D.isValid(x)) { delete res[x]; lost++; }
   return { res, lost, D: lost ? null : D };
 }
 
+const pageMatches = P => P.ms || (P.cols ? P.cols.flatMap(c => c.ms).concat(P.extra || []) : []);
 // Раздел и страница, на которых находится матч
 function locate(D, k) {
   for (let s = 0; s < D.sections.length; s++) {
@@ -347,8 +347,7 @@ function locate(D, k) {
       if (!key || S.title !== (key[1] ? "Группа " + letter(+key[1].slice(1)) + ": " : "") + "тур " + (+key[2] + 1)) continue;
     }
     for (let p = 0; p < S.count; p++) {
-      const P = S.page(p), ms = P.ms ? P.ms : P.cols.flatMap(c => c.ms).concat(P.extra || []);
-      if (ms.some(m => m.k === k)) return [s, p];
+      if (pageMatches(S.page(p)).some(m => m.k === k)) return [s, p];
     }
   }
   return null;

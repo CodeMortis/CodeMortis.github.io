@@ -34,7 +34,7 @@ function snapshot() {
     if (view !== "new") redraw();
   };
 }
-function dropLive(k) { const live = Object.assign({}, T.live); delete live[k]; T.live = live; }
+function dropLive(k) { T.live = { ...T.live }; delete T.live[k]; }
 // Меняет счёт начатого матча. Таблицы от него не зависят, поэтому перерисовываем только сам матч.
 function setLive(m, seq) {
   dropLive(m.k);
@@ -92,15 +92,16 @@ function commit(k, v, how) {
     if (at !== sec + "/" + pg && mode === "grid") { toNext(); slide(24); }
     toast(D.groupsDone && !had ? "Группы сыграны, плей-офф заполнен" : D.done && !was ? "Турнир завершён" : v ? winText(m, v) : "Счёт сброшен", back);
   };
-  if (r.lost) ask("Изменить пары?", `Из-за правки сменятся участники следующих матчей. Будет сброшен счёт: ${r.lost} ${plural(r.lost, "матч", "матча", "матчей")}.`, "Изменить", go); else go();
+  if (r.lost) ask("Изменить пары?", `Из-за правки сменятся участники следующих матчей. Будет сброшен счёт: ${matchesN(r.lost)}.`, "Изменить", go); else go();
 }
 
 // ---------- Окна счёта ----------
 function score(k, jump) {
   const m = D.find(k);
   if (!known(m) || closed()) return;
-  if (goalOf(T)) pickScore(m, jump ? "jump" : ""); else pointScore(m, jump ? "jump" : "");
+  (goalOf(T) ? pickScore : pointScore)(m, jump ? "jump" : "");
 }
+const CLEAR = '<button class="btn ghost" data-d="clear">Убрать счёт</button>', CANCEL = '<button class="btn ghost" data-d="x">Отмена</button>';
 const WHYS = ["Ошибка при вводе", "Решение организатора"];
 // Готовый счёт одним нажатием: под каждой стороной её варианты победы. В сыгранном матче Mixer нужно обоснование.
 function pickScore(m, how) {
@@ -108,7 +109,7 @@ function pickScore(m, how) {
   let v = m.done ? [m.sa, m.sb] : null;
   const half = i => `<div><b>${sideHtml(m, i)}</b>${lose.map(x => { const s = i ? x + ":" + goal : goal + ":" + x; return `<button data-d="${s}" aria-pressed="${!!v && v.join(":") === s}">${s}</button>`; }).join("")}</div>`;
   dialog(`<p class="lab">Матч ${m.n}, ${esc(m.label)}</p><div class="picks">${half(0)}${half(1)}</div>
-    ${fix ? `<p class="note">Нажмите на верный счёт и укажите причину. Баллы, проходящие и Эло пересчитаются.</p>${mixWhy}<div class="seg whys">${WHYS.map(x => `<button type="button" data-d="why" data-v="${x}">${x}</button>`).join("")}</div>` + mixActs("Изменить исход") : `<div class="acts">${m.done ? '<button class="btn ghost" data-d="clear">Убрать счёт</button>' : ""}<button class="btn ghost" data-d="x">Отмена</button></div>`}`, (a, b) => {
+    ${fix ? `<p class="note">Нажмите на верный счёт и укажите причину. Баллы, проходящие и Эло пересчитаются.</p>${mixWhy}<div class="seg whys">${WHYS.map(x => `<button type="button" data-d="why" data-v="${x}">${x}</button>`).join("")}</div>` + mixActs("Изменить исход") : `<div class="acts">${m.done ? CLEAR : ""}${CANCEL}</div>`}`, (a, b) => {
     if (a === "clear") return commit(m.k, null, how);
     if (a === "why") { $("#why", dlg).value = b.dataset.v; $(".err", dlg).textContent = ""; return; }
     if (a !== "ok") {
@@ -123,6 +124,7 @@ function pickScore(m, how) {
 // Счёт очками: нажатиями или цифрами
 function pointScore(m, how) {
   const v = m.done ? [m.sa, m.sb] : [0, 0];
+  const good = x => Number.isInteger(x) && x >= 0 && x <= 999;
   let typed = Math.max(...v) > 30;
   const half = i => typed ? `<div class="half"><label class="type"><b>${sideHtml(m, i)}</b><input type="number" inputmode="numeric" min="0" max="999" data-i="${i}"></label></div>`
     : `<div class="half"><button class="plus" data-d="+${i}" aria-label="${esc(sideName(m, i))}: добавить очко"><b>${sideHtml(m, i)}</b><output></output></button><button class="minus" data-d="-${i}" aria-label="${esc(sideName(m, i))}: убрать очко">−1</button></div>`;
@@ -137,16 +139,16 @@ function pointScore(m, how) {
   const show = () => {
     dialog(`<p class="lab">Матч ${m.n}, ${esc(m.label)}</p><div class="field">${half(0)}${half(1)}</div>
       <p class="lab hint">${typed ? "Впишите счёт цифрами." : "Нажмите на команду, чтобы добавить очко."} <button class="fit" data-d="mode">${typed ? "Нажатиями" : "Цифрами"}</button></p><p class="err" role="alert"></p>
-      <div class="acts">${m.done ? '<button class="btn ghost" data-d="clear">Убрать счёт</button>' : '<button class="btn ghost" data-d="x">Отмена</button>'}<button class="btn" data-d="ok">Сохранить</button></div>`, act, "duel");
+      <div class="acts">${m.done ? CLEAR : CANCEL}<button class="btn" data-d="ok">Сохранить</button></div>`, act, "duel");
     $$("input", dlg).forEach(i => { i.value = v[i.dataset.i]; i.onfocus = () => i.select(); i.oninput = () => { v[i.dataset.i] = i.value === "" ? NaN : Number(i.value); }; });
     paint();
   };
   const act = a => {
-    if (a === "mode") { typed = !typed; v.forEach((x, i) => { if (!Number.isInteger(x) || x < 0) v[i] = 0; }); return show(); }
+    if (a === "mode") { typed = !typed; v.forEach((x, i) => { if (!good(x)) v[i] = 0; }); return show(); }
     if (a === "clear") return commit(m.k, null, how);
     if (a !== "ok") { const i = +a[1]; v[i] = Math.min(999, Math.max(0, v[i] + (a[0] === "+" ? 1 : -1))); return paint(); }
-    if (v.some(x => !Number.isInteger(x) || x < 0 || x > 999)) $(".err", dlg).textContent = "Впишите целые числа от 0 до 999.";
-    else if (v[0] === v[1] && !m.draw) $(".err", dlg).textContent = "Нужен победитель: счёт не может быть равным.";
+    if (!v.every(good)) mixErr("Впишите целые числа от 0 до 999.");
+    else if (v[0] === v[1] && !m.draw) mixErr("Нужен победитель: счёт не может быть равным.");
     else commit(m.k, v, how);
   };
   show();
