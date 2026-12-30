@@ -4,7 +4,7 @@
 // ---------- Настройки турнира ----------
 function setup() {
   const rules = [ruleChecks(T, goalOf(T))];
-  if (solo(T)) rules.push(`<p>Имя организатора попадает в журнал действий.</p><input id="org" type="text" maxlength="40" value="${esc(T.mx.org)}" aria-label="Имя организатора">`);
+  if (solo(T)) rules.push(`<p>Имя организатора попадает в журнал действий.</p><input id="org" type="text" maxlength="40" value="${esc(T.mx.org)}" aria-label="Имя организатора">${item('data-a="mix" data-v="log"', "Журнал действий", T.mx.log.length ? `Записей: ${T.mx.log.length}` : "Пока пусто")}`);
   else rules.unshift(`<p>Матч играют</p>${seg("bo", GOALS, goalOf(T), "goal")}`);
   put("setup", head("Настройки", T.name) + `
     <section class="set"><h2><label for="tn">Название</label></h2><input id="tn" type="text" maxlength="60" value="${esc(T.name)}"></section>

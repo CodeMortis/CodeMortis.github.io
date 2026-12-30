@@ -15,7 +15,7 @@ const ico = (id, act, label, cls = "ico") => `<button class="${cls}" data-a="${a
 const pair = (list, cur, attr) => `<div class="two">${list.map(([k, l]) => `<button ${attr} data-v="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 const item = (attrs, title, sub, right) => `<button class="item" ${attrs}><span><b>${title}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${right ? `<em>${right}</em>` : ""}</button>`;
 let db = { list: [], active: null }, T = null, D = null; // все турниры, открытый турнир и его расчёт
-let page = null, view = "", mode = "grid", tab = "places", sec = 0, pg = 0, shown = 50, fit = false, repaint = null; // что на экране
+let page = null, view = "", tab = "places"; // что на экране
 let draft = null, prevActive = null, step = 0; // создание турнира
 
 try { db = JSON.parse((native ? native.load() : localStorage.getItem("mixer")) || "") || db; } catch (e) {}
@@ -27,13 +27,8 @@ function setRes(res, ready) {
   T.live = Object.fromEntries(Object.entries(T.live || {}).filter(([k]) => (D.find(k) || {}).live)); // начатые матчи, которых больше нет, убираем
   D.t.live = T.live; cache.set(T, D);
   store();
-  if (sec >= D.sections.length) sec = 0;
-  if (pg >= D.sections[sec].count) pg = 0;
 }
-function redraw() {
-  const box = () => $(".scroll", page) || {}, x = box().scrollLeft || 0;
-  go(view); box().scrollLeft = x;
-}
+const redraw = () => go(view);
 const buzz = () => { if (native) native.buzz(); };
 function store() {
   const s = JSON.stringify(db);
@@ -83,7 +78,7 @@ function put(v, html, dx = 0) {
   const same = v === view && !dx && page, old = page, dy = same || dx ? 0 : (place(v) - place(view) || (v === "new" ? 1 : -1)) > 0 ? 48 : -48;
   if (same) { const y = page.scrollTop; page.innerHTML = html; page.scrollTop = y; }
   else {
-    page = document.createElement("div"); page.className = "page"; page.innerHTML = html;
+    page = document.createElement("div"); page.className = "page"; page.dataset.v = v; page.innerHTML = html;
     stage.append(page);
     $$(".page").forEach(p => { if (p !== page && p !== old) p.remove(); });
     swapPage(old, page, dx, dy);
@@ -91,7 +86,7 @@ function put(v, html, dx = 0) {
   view = v;
   $(".mark").style.transform = `translateY(${(place(v) - SECTIONS.length / 2) * 72 + 4}px)`;
   $$(".rail button").forEach((b, i) => { b.ariaCurrent = i === place(v) ? "page" : null; });
-  $(".fab").hidden = v === "new"; $(".fab.main").hidden = v === "new" || !T;
+  $(".fab").hidden = v === "new" || v === "games"; $(".fab.main").hidden = $(".fab").hidden || !T;
 }
 function go(v) {
   if (v !== view && draft && draft.edit) draft = null;
@@ -118,69 +113,9 @@ function home() {
 
 // ---------- Турнир ----------
 function pick(id) {
-  T = db.list.find(x => x.id === id) || null; D = T && derived(T); sec = pg = 0; shown = 50; fit = false;
-  if (T) goNext();
+  T = db.list.find(x => x.id === id) || null; D = T && derived(T); F = null;
 }
-function openCup(id) { pick(id); db.active = id; store(); mode = "grid"; games(); }
-function goNext() {
-  const m = D.next(1)[0], k = m ? m.k : D.playoffAt != null || T.format === "sw" ? lastKey(T) : null;
-  if (solo(T) && !m) { sec = D.now.at; pg = 0; return; }
-  [sec, pg] = (T.format === "rr" && !m ? null : k && locate(D, k)) || [0, 0];
-}
-// Прокручивает сетку к колонке ближайшего матча
-function toNext() {
-  const box = $(".scroll", page), m = current(), h = box && !fit && m && box.hits.find(h => h.k === m.k);
-  if (h) box.scrollLeft = Math.max(0, h.x - 12);
-}
-function games() {
-  put("games", head("Матчи", T.name) + champ() + pair([["grid", "Сетка"], ["log", "Список"]], mode, 'data-a="mode"') + `
-    ${mode === "grid" ? `<div id="next">${nextCard()}</div>` : ""}<div id="body"></div>`);
-  if (mode === "grid") { grid(); toNext(); } else log();
-}
-function slide(dx) { if (!calm.matches) $("#body").animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" }); }
-const TAPS = {
-  table: "Счёт вносится в турах.",
-  mix: "Нажмите на состав, когда он выиграет раунд. Удержание сбрасывает начатый матч. Нажмите на игрока, чтобы увидеть его баллы.",
-  rounds: "Нажмите на команду, когда она выиграет раунд. Удержание сбрасывает матч. Нажатие на сыгранный матч исправляет счёт.",
-  points: "Нажмите на матч, чтобы внести счёт. Удержание сбрасывает."
-};
-function grid() {
-  const S = D.sections[sec], all = D.sections, stages = [...new Set(all.map(s => s.stage))], mine = all.map((s, i) => [s, i]).filter(x => x[0].stage === S.stage);
-  const chip = (act, v, on, label) => `<button data-a="${act}" data-v="${v}" aria-pressed="${on}">${esc(upper(label))}</button>`;
-  repaint = null;
-  $("#body").innerHTML = `${stages.length > 1 ? `<div class="chips">${stages.map((x, i) => chip("stage", i, x === S.stage, x)).join("")}</div>` : ""}
-    ${mine.length < 2 ? "" : mine.length > 14 ? `<select id="sec" aria-label="Тур" style="margin-top:12px">${mine.map(([s, i]) => `<option value="${i}" ${i === sec ? "selected" : ""}>${esc(upper(s.short))}</option>`).join("")}</select>`
-      : `<div class="chips">${mine.map(([s, i]) => chip("sec", i, i === sec, s.short)).join("")}</div>`}
-    ${S.count > 1 ? `<div class="pager">${ico("back", "prev", "Предыдущая часть")}<span>Часть ${pg + 1} из ${S.count}</span>${ico("next", "next", "Следующая часть")}</div>` : ""}
-    ${S.kind === "stage" ? '<div id="mix"></div>' : `<div class="scroll"><canvas id="cv" role="img" aria-label="${esc(S.title)}. Список матчей есть на виде «Список»."></canvas></div>
-    <div class="under"><p class="note">${S.kind === "table" ? TAPS.table : S.kind === "mix" ? TAPS.mix : goalOf(T) ? TAPS.rounds : TAPS.points}</p><button class="fit" data-a="fit" hidden></button></div>${S.kind === "mix" ? '<div id="mix"></div>' : ""}`}`;
-  if (S.count > 1) { $("[data-a=prev]", page).disabled = !pg; $("[data-a=next]", page).disabled = pg === S.count - 1; }
-  $$(".chips", page).forEach(c => { const b = $("[aria-pressed=true]", c); if (b) c.scrollLeft = b.offsetLeft - (c.clientWidth - b.offsetWidth) / 2; });
-  if (S.kind === "stage") { mixStage(S.info); return; }
-  if (S.kind === "mix") mixPanel(S.info, S.state.g);
-  const cv = $("#cv"), box = $(".scroll", page), room = box.clientWidth, build = () => layoutPage(S.page(pg), T, D, "screen", (current() || {}).k, room), L = build();
-  const c = sizeCanvas(cv, L.w, L.h, Math.max(2, devicePixelRatio || 1)), k = fit && L.w > room ? room / L.w : 1;
-  cv.style.width = L.w * k + "px"; cv.style.height = L.h * k + "px";
-  L.paint(c); box.hits = L.hits;
-  repaint = () => { c.clearRect(0, 0, L.w, L.h); build().paint(c); };
-  const fb = $("[data-a=fit]", page); fb.hidden = L.w <= room; fb.textContent = fit ? "Крупнее" : "Вся сетка";
-  const at = (x, y) => { x /= k; y /= k; const h = L.hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h); return h && { k: h.k, p: h.p, side: (h.split ? x > h.x + h.w / 2 : y > h.y + h.h / 2) ? 1 : 0 }; };
-  bindTaps(cv, {
-    tap(x, y) { const h = at(x, y); if (h && h.p != null) mixLedger(S.info.s, S.state.g, h.p); else if (h) hit(h.k, h.side); },
-    hold(x, y) { const h = at(x, y); if (h && h.k) wipe(h.k); }
-  });
-}
-function log() {
-  const next = D.next(shown + 1).sort((a, b) => !!b.live - !!a.live), done = Object.keys(T.res).sort((a, b) => T.res[b][4] - T.res[a][4]);
-  const row = m => {
-    const flip = m.w != null && m.w === m.b ? 1 : 0, A = esc(sideName(m, flip)), B = esc(sideName(m, 1 - flip));
-    const two = m.w == null ? `<b>${A}</b><b>${B}</b><em>Ничья</em>` : `<b>${A}</b><em>${B}</em>`;
-    return `<button class="game" data-a="score" data-k="${m.k}"><span>${two}<small>Матч ${m.n}, ${esc(m.label)}${m.edited ? ", изменён организатором" : ""}</small></span><strong>${flip ? m.sb + ":" + m.sa : m.sa + ":" + m.sb}</strong></button>`;
-  };
-  $("#body").innerHTML = (next.length ? `<h2 class="sub">Можно играть</h2>${next.slice(0, shown).map(m => matchCard(m)).join("")}` : "") +
-    (done.length ? `<h2 class="sub">Сыграно: ${done.length}</h2>${done.slice(0, shown).map(k => row(D.find(k))).join("")}` : "") +
-    (next.length > shown || done.length > shown ? '<button class="btn ghost wide" data-a="moregames">Показать ещё</button>' : "");
-}
+function openCup(id) { pick(id); db.active = id; store(); games(); }
 function sum() {
   const top = head("Итоги", T.name) + champ() + pair([["places", "Места"], ["elo", "Рейтинг Эло"]], tab, 'data-a="tab"');
   if (tab === "elo") return put("sum", top + eloScreen());
@@ -211,26 +146,18 @@ function pip() {
 
 // ---------- Нажатия ----------
 // data-a: имя действия, data-v: его значение
-const jumped = b => !!b.closest("[data-jump]");
-function turn(dx) { pg += dx; grid(); toNext(); slide(24 * dx); }
 const ACTIONS = {
-  backup, create, help, pip, reform, names, del, back: goBack, new: startNew, save: saveMenu, toteams: toTeams, format: pickFormat, mix: mixDo, go,
+  backup, create, help, pip, reform, names, del, back: goBack, new: startNew, save: saveMenu, toteams: toTeams, format: pickFormat, mix: mixDo,
+  go(v) { if (v === "games" && view === v && T) toNext(true); else go(v); }, round: v => toRound(+v), player: (v, b) => mixLedger(+b.dataset.s, +b.dataset.g, +v),
   open: (v, b) => openCup(b.dataset.id),
-  score: (v, b) => score(b.dataset.k, jumped(b)), hit: (v, b) => hit(b.dataset.k, +v, jumped(b)), wipe: (v, b) => wipe(b.dataset.k),
+  hit: (v, b) => hit(b.dataset.k, +v),
   goal: v => setGoal(+v), elo: (v, b) => eloHistory(b.dataset.t), tab: v => { tab = v; sum(); },
   set(v, b) {
     const k = b.dataset.k, val = isNaN(v) ? v : +v;
     if (k.startsWith("g.")) draft.g[k.slice(2)] = val; else draft[k] = val;
     if (k === "g.size") draft.g.rounds = 0;
     form();
-  },
-  stage(v) {
-    const all = D.sections, st = [...new Set(all.map(s => s.stage))][v], same = all.findIndex(s => s.stage === st && s.short === all[sec].short);
-    sec = same < 0 ? all.findIndex(s => s.stage === st) : same; pg = 0; games(); slide(24);
-  },
-  sec(v) { const dx = +v > sec ? 24 : -24; sec = +v; pg = 0; games(); slide(dx); },
-  mode(v) { mode = v; shown = 50; games(); slide(v === "log" ? 24 : -24); },
-  fit() { fit = !fit; grid(); toNext(); }, prev: () => turn(-1), next: () => turn(1), moregames() { shown += 100; log(); }
+  }
 };
 document.body.addEventListener("click", e => {
   const b = e.target.closest("[data-a]");
@@ -240,8 +167,7 @@ document.body.addEventListener("click", e => {
 const TYPED = { orgn: v => { draft.org = v; }, nm: v => { draft.name = v; }, tm: v => { draft.teams = v; counts(); }, cn: v => { draft.n = +v; counts(); } };
 const SAVED = {
   org: x => { x.value = T.mx.org = x.value.trim() || "Организатор"; store(); toast("Имя сохранено"); },
-  tn: x => { x.value = T.name = x.value.trim() || T.name; store(); $("small", page).textContent = T.name; toast("Название сохранено"); },
-  sec: x => { sec = +x.value; pg = 0; grid(); slide(24); }
+  tn: x => { x.value = T.name = x.value.trim() || T.name; store(); $("small", page).textContent = T.name; toast("Название сохранено"); }
 };
 app.addEventListener("input", ({ target: x }) => {
   if (TYPED[x.id]) TYPED[x.id](x.value);
@@ -256,13 +182,13 @@ function goBack() {
   else go("list");
   return true;
 }
-const regrid = () => { if (view === "games" && mode === "grid" && T) grid(); };
 const darkMode = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const dark = native ? native.dark() : darkMode.matches;
-  document.documentElement.dataset.theme = dark ? "dark" : "light"; setInk(dark); regrid();
+  document.documentElement.dataset.theme = dark ? "dark" : "light"; setInk(dark);
 }
 darkMode.addEventListener("change", applyTheme);
 let wide = innerWidth;
-addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; regrid(); } });
+addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; if (view === "games" && T) games(); } });
+bindHold(stage, k => score(k));
 applyTheme(); pick(db.active); home();

@@ -9,18 +9,19 @@ function pagesOf(S, kind) {
 }
 const pics = n => n + " " + plural(n, "картинка", "картинки", "картинок");
 let picked = null; // отмеченные группы Mixer, пока окно открыто
-function saveMenu() { picked = null; saveDialog(mode === "log" && view === "games" ? "list" : "grid"); }
+let seen = []; // раздел, который последним смотрели в «Матчах»
+function saveMenu() { picked = null; seen = F && F.nav[F.now] ? F.nav[F.now].secs() : []; saveDialog("grid"); }
 function saveDialog(kind) {
-  const S = D.sections[sec], here = view === "games" && mode === "grid", mine = here ? pagesOf(S, kind) : [], n = D.sections.reduce((s, x) => s + pagesOf(x, kind).length, 0);
+  const mine = seen.map(i => D.sections[i]), m = mine.reduce((s, x) => s + pagesOf(x, kind).length, 0), n = D.sections.reduce((s, x) => s + pagesOf(x, kind).length, 0);
   const line = (d, title, sub, k) => item(`data-d="${d}"`, title, sub, pics(k));
   const note = kind === "grid" ? "Сетка или таблица. Следующий матч обведён и подписан." : "Только матчи, где уже известны обе стороны.";
-  const body = solo(T) ? mixSaveBody(kind) : (mine.includes(pg) ? line("one", "То, что на экране", S.title + (S.count > 1 ? ", часть " + (pg + 1) : ""), 1) : "") + (mine.length > 1 ? line("sec", "Весь раздел", S.title, mine.length) : "")
-    + (!n ? '<p class="note">Пока нет матчей, где известны обе стороны.</p>' : n <= 300 ? line("all", "Весь турнир", "", n) : `<p class="note">Весь турнир занял бы ${pics(n)}. Скачивайте его по разделам: откройте нужный в разделе «Матчи».</p>`);
+  const body = solo(T) ? mixSaveBody(kind) : (m && m < n ? line("sec", "Последнее, что смотрели", upper(mine[0].title) + (mine.length > 1 ? " и остальные" : ""), m) : "")
+    + (!n ? '<p class="note">Пока нет матчей, где известны обе стороны.</p>' : n <= 300 ? line("all", "Весь турнир", "", n) : `<p class="note">Весь турнир занял бы ${pics(n)}. Скачивайте по раундам: откройте нужный в «Матчах» и вернитесь сюда.</p>`);
   dialog(`<h2>Скачать картинки</h2>${pair([["grid", "Сетка"], ["list", "Список"]], kind, 'data-d="kind"')}<p class="note">${note}</p>${body}
     <div class="acts"><button class="btn ghost" data-d="x">Отмена</button>${solo(T) ? '<button class="btn" data-d="mix"></button>' : ""}</div>`, (act, b) => {
     if (act === "kind") { if (solo(T)) picked = mixSavePicked(); return saveDialog(b.dataset.v); }
     if (act === "stage") return mixSaveStage(b);
-    const list = act === "one" ? [[S, pg]] : (act === "mix" ? mixSavePicked().map(i => D.sections[i]) : act === "sec" ? [S] : D.sections).flatMap(s => pagesOf(s, kind).map(i => [s, i]));
+    const list = (act === "mix" ? mixSavePicked().map(i => D.sections[i]) : act === "sec" ? mine : D.sections).flatMap(s => pagesOf(s, kind).map(i => [s, i]));
     if (!list.length) return;
     dlg.close(); saveImages(list, kind);
   });

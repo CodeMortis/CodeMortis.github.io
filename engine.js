@@ -218,7 +218,15 @@ function elimination(t, D, pre, ent, kind, name) {
   }
   D.open.push(limit => all.filter(m => !m.bye && m.a != null && m.b != null && !m.done).slice(0, limit));
 
-  // Страницы: не больше 8 команд. Блоки раундов отсчитываются от финала, поэтому последняя страница всегда самая полная.
+  // Сетки целиком для экрана, без деления на страницы
+  const tree = (title, sep, rounds, names, extra) => ({ name: [name, title].filter(Boolean).join(", ").replace(/, (.)/, (_, c) => ", " + c.toLowerCase()), sep: sep || name || "", extra: extra || null,
+    cols: rounds.map((ms, r) => ({ ms, title: names(r)[0], short: names(r)[1] })).filter(c => c.ms.some(m => !m.bye)) });
+  const nth = (r, last, end) => r === last ? [end, "Финал"] : ["Раунд " + (r + 1), String(r + 1)];
+  D.trees = de ? [tree("Верхняя сетка", "Верхняя", U, r => nth(r, K - 1, "Финал верхней")), tree("Нижняя сетка", "Нижняя", L, r => nth(r, L.length - 1, "Финал нижней")),
+    tree("Гранд-финал", "", [[gf]].concat(gf2 ? [[gf2]] : []), r => r ? ["Повторный", "Повторный"] : ["Гранд-финал", "Гранд-финал"])]
+    : [tree("", "", U, r => [roundName(n, r, K), r === K - 1 ? "Финал" : "1/" + 2 ** (K - r - 1)], third)];
+
+  // Страницы для картинок: не больше 8 команд. Блоки раундов отсчитываются от финала, поэтому последняя страница всегда самая полная.
   const blocks = (rounds, len, teams, title, names) => {
     const first = rounds.length % len || len;
     for (let from = 0; from < rounds.length;) {
@@ -287,7 +295,7 @@ function derive(t) {
       for (let g = 0; g < G; g++) {
         const part = ids.slice(g * size, (g + 1) * size), nm = "Группа " + letter(g);
         const L = fmt === "rr" ? roundRobin(t, D, "g" + g, part, nm) : swiss(t, D, "g" + g, part, rounds, nm);
-        L.adv = adv; D.leagues.push(L); leagueSections(D, L, nm);
+        L.adv = adv; L.name = nm; D.leagues.push(L); leagueSections(D, L, nm);
       }
       D.groupsDone = D.leagues.every(L => L.done);
       // adv секций сетки, в каждой по одной команде от группы: A1-B2, C1-D2 | A2-B1, C2-D1

@@ -1,5 +1,5 @@
 "use strict";
-// Рисование одной страницы сетки на canvas. Один и тот же код для экрана, картинок и картинки в картинке.
+// Рисование одной страницы сетки на canvas: для картинок и картинки в картинке. Экран «Матчи» собирает bracket.js.
 // panel табличка, line линия к несыгранному матчу, text и dim на табличке, soft на фоне, win победа, red путь и выделение
 const INKS = {
   dark: { bg: "#171311", panel: "#26201C", line: "#6B5C50", edge: "#40362F", text: "#F7F0E8", dim: "#B3A598", soft: "#B3A598", deep: "#332B25", win: "#FFC629", on: "#1E1814", red: "#E8372C" },
@@ -41,8 +41,8 @@ function brush(c, V) {
   return B;
 }
 
-function layoutPage(P, t, D, mode, hot, room) {
-  const V = VIEW[mode] || VIEW.screen, name = i => t.teams[i], hits = [];
+function layoutPage(P, t, D, mode, hot) {
+  const V = VIEW[mode] || VIEW.screen, name = i => t.teams[i];
   return { tree: layoutTree, round: layoutRound, table: layoutTable, cross: layoutCross, mix: layoutMix, list: layoutList }[P.type]();
 
   function layoutTree() {
@@ -62,9 +62,8 @@ function layoutPage(P, t, D, mode, hot, room) {
     }
     // матчи с пустым местом не рисуем: команда сразу стоит в следующем раунде
     const seen = boxes.filter(b => !b.m.bye);
-    seen.forEach(b => { if (b.m.a != null && b.m.b != null) hits.push({ x: b.x, y: b.y + top, w: V.col, h: mh, k: b.m.k }); });
     return {
-      w: V.pad * 2 + P.cols.length * V.col + (P.cols.length - 1) * V.gap, h: top + bottom + V.pad, hits,
+      w: V.pad * 2 + P.cols.length * V.col + (P.cols.length - 1) * V.gap, h: top + bottom + V.pad,
       paint(c) {
         const B = brush(c, V);
         c.save(); c.translate(0, top);
@@ -100,10 +99,9 @@ function layoutPage(P, t, D, mode, hot, room) {
   }
 
   function layoutRound() {
-    const w = mode === "pip" ? 330 : Math.max(280, room || 400), rh = 46, gap = 8;
-    P.ms.forEach((m, i) => { if (m.a != null) hits.push({ x: V.pad, y: V.pad + i * (rh + gap), w: w - V.pad * 2, h: rh, k: m.k, split: true }); });
+    const w = mode === "pip" ? 330 : 400, rh = 46, gap = 8;
     return {
-      w, h: V.pad * 2 + P.ms.length * (rh + gap) - gap + (P.rest != null ? 30 : 0), hits,
+      w, h: V.pad * 2 + P.ms.length * (rh + gap) - gap + (P.rest != null ? 30 : 0),
       paint(c) {
         const B = brush(c, V);
         P.ms.forEach((m, i) => duel(B, m, V.pad + i * (rh + gap), w, rh, 0));
@@ -118,9 +116,9 @@ function layoutPage(P, t, D, mode, hot, room) {
     cols.push(["П", n, r => r.l]);
     if (!pip) cols.push(["Счёт", wide ? 80 : 46, r => r.f + ":" + r.g]);
     cols.push(["О", wide ? 44 : 28, r => r.pts]);
-    const rest = V.pad * 2 + 40 + cols.reduce((s, c) => s + c[1], 0), nameW = pip ? 160 : wide ? 220 : Math.max(84, (room || 0) - rest), w = rest + nameW;
+    const rest = V.pad * 2 + 40 + cols.reduce((s, c) => s + c[1], 0), nameW = pip ? 160 : wide ? 220 : 84, w = rest + nameW;
     return {
-      w, h: V.pad * 2 + rh * (P.rows.length + 1), hits,
+      w, h: V.pad * 2 + rh * (P.rows.length + 1),
       paint(c) {
         const B = brush(c, V);
         let y = V.pad;
@@ -159,7 +157,7 @@ function layoutPage(P, t, D, mode, hot, room) {
   function layoutList() {
     const w = 460, lh = V.fs + 6, gap = 30, mh = P.ms[0].A ? lh * 3 + 14 : 46;
     return {
-      w, h: V.pad * 2 + P.ms.length * (mh + gap) - 8, hits,
+      w, h: V.pad * 2 + P.ms.length * (mh + gap) - 8,
       paint(c) {
         const B = brush(c, V);
         P.ms.forEach((m, i) => {
@@ -173,14 +171,10 @@ function layoutPage(P, t, D, mode, hot, room) {
 
   // Группа Mixer: таблица баллов и 10 матчей с составами. В картинке в картинке только таблица.
   function layoutMix() {
-    const pip = mode === "pip", x = P.x, w = pip ? 330 : mode === "image" ? 460 : Math.max(280, room || 400), rh = pip ? 28 : 38, lh = V.fs + 6, mh = lh * 3 + 14, gap = 30;
+    const pip = mode === "pip", x = P.x, w = pip ? 330 : 460, rh = pip ? 28 : 38, lh = V.fs + 6, mh = lh * 3 + 14, gap = 30;
     const top = V.pad + (pip ? 26 : 22), low = top + x.rows.length * rh + (P.ms.length ? 40 : 0), inner = w - V.pad * 2;
-    if (!pip) {
-      x.rows.forEach((r, i) => hits.push({ x: V.pad, y: top + i * rh, w: inner, h: rh, p: r.t }));
-      P.ms.forEach((m, i) => hits.push({ x: V.pad, y: low + i * (mh + gap) + 18, w: inner, h: mh, k: m.k, split: true }));
-    }
     return {
-      w, h: pip ? top + x.rows.length * rh + V.pad : low + P.ms.length * (mh + gap) + V.pad, hits,
+      w, h: pip ? top + x.rows.length * rh + V.pad : low + P.ms.length * (mh + gap) + V.pad,
       paint(c) {
         const B = brush(c, V);
         B.text(pip ? P.title : "Игрок", V.pad + (pip ? 2 : 42), V.pad + 9, { fs: V.small + 1, color: INK.soft });
@@ -208,7 +202,7 @@ function layoutPage(P, t, D, mode, hot, room) {
     const ids = P.L.ids, cw = 48, rh = 38, nw = 150, w = V.pad * 2 + nw + 28 + cw * ids.length, cell = {};
     P.L.res.forEach(([a, b, x, y]) => { cell[a + "-" + b] = [x, y]; cell[b + "-" + a] = [y, x]; });
     return {
-      w, h: V.pad * 2 + rh * (ids.length + 1), hits,
+      w, h: V.pad * 2 + rh * (ids.length + 1),
       paint(c) {
         const B = brush(c, V);
         ids.forEach((id, i) => {

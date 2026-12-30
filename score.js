@@ -4,24 +4,11 @@
 let hitLock = 0;
 
 const sideHtml = (m, i) => m.A ? (i ? m.B : m.A).map(p => `<span>${esc(T.teams[p])}</span>`).join("") : esc(T.teams[i ? m.b : m.a]);
-// Матч, который показываем крупно: последний начатый или ближайший
+// Матч, который пора играть: последний начатый или ближайший. В группах сначала доигрываем тур во всех группах.
 function current() {
-  const k = Object.keys(T.live || {}).pop();
-  return k && D.find(k) || D.next(1)[0];
-}
-// Открывает часть сетки с этим матчем, а если играть больше нечего, с только что сыгранным
-function follow(k) {
-  const m = current();
-  [sec, pg] = locate(D, m ? m.k : k) || [sec, pg];
-}
-function nextCard() {
-  const m = current();
-  return m ? matchCard(m, true) : solo(T) ? mixWaits() : "";
-}
-function matchCard(m, jump) {
-  const n = tally(m.live), byRounds = goalOf(T) > 0;
-  const half = i => `<button data-a="hit" data-k="${m.k}" data-v="${i}" aria-label="${esc(sideName(m, i))}: ${byRounds ? "раунд за ними, сейчас " + n[i] : "внести счёт"}"><b>${sideHtml(m, i)}</b>${byRounds ? `<output>${n[i]}</output>` : ""}</button>`;
-  return `<section class="mcard" data-card="${m.k}"${jump ? " data-jump" : ""}><div class="mhead"><small>${m.live ? "Идёт матч" : jump ? "Далее, матч" : "Матч"} ${m.n}, ${esc(m.label)}</small>${m.live ? `<button class="fit" data-a="wipe" data-k="${m.k}">Сбросить</button>` : byRounds ? `<button class="fit" data-a="score" data-k="${m.k}">Счёт сразу</button>` : ""}</div><div class="hits${m.A ? " trio" : ""}">${half(0)}${half(1)}</div></section>`;
+  const k = Object.keys(T.live || {}).pop(), tour = m => +(m.k.match(/_r(\d+)i/) || [0, 0])[1];
+  if (k && D.find(k)) return D.find(k);
+  return T.format === "gp" && !D.groupsDone ? D.next(1e4).reduce((a, m) => a && tour(a) <= tour(m) ? a : m, null) : D.next(1)[0];
 }
 
 // Состояние до изменения: возвращает функцию для кнопки «Отменить»
@@ -41,88 +28,78 @@ function setLive(m, seq) {
   if (seq) T.live[m.k] = [m.a, m.b, seq]; // последним в списке стоит матч, которого коснулись последним
   D.t.live = T.live; m.live = seq; store();
   const f = document.activeElement, side = f && f.dataset.a === "hit" && f.dataset.k === m.k ? f.dataset.v : null;
-  if ($("#next", page)) $("#next", page).innerHTML = nextCard();
-  $$("#body [data-card]", page).forEach(x => { if (x.dataset.card === m.k) x.outerHTML = matchCard(m); });
-  if (repaint) repaint();
+  const x = view === "games" && boxOf(m.k);
+  if (x) { x.innerHTML = matchIn(m); x.classList.toggle("live", !!seq); markNext(); }
   if (side != null) { const b = $(`[data-a=hit][data-k="${m.k}"][data-v="${side}"]`, page); if (b) b.focus(); }
 }
 
 const known = m => m && m.a != null && m.b != null;
 const closed = () => solo(T) && D.done && (toast("Турнир завершён, исходы менять нельзя"), true);
-function hit(k, side, jump) {
-  // сразу после конца матча на том же месте появляется следующий: лишнее нажатие в него не попадёт
+function hit(k, side) {
+  // лишнее нажатие сразу после конца матча не открывает исправление
   if (performance.now() < hitLock) return;
   const m = D.find(k), goal = goalOf(T);
   if (!known(m) || closed()) return;
-  if (m.done || !goal) return score(k, jump);
+  if (m.done || !goal) return score(k);
   const seq = (m.live || "") + side, n = tally(seq);
   buzz();
-  if (n[side] >= goal) { hitLock = performance.now() + 450; return enter(m, n, jump ? "jump" : "tap", seq); }
+  if (n[side] >= goal) { hitLock = performance.now() + 450; return enter(m, n, seq); }
   const back = snapshot();
   setLive(m, seq);
   toast(`${sideName(m, side)}: раунд, счёт ${n.join(":")}`, back);
 }
-function wipe(k) {
-  const m = D.find(k);
-  if (!m || !m.done && !m.live) return;
-  if (m.done && solo(T)) return toast("В Mixer матч нельзя переиграть. Нажмите на него, чтобы изменить исход.");
-  buzz();
-  if (m.done) return commit(k, null, "tap");
+// Сбрасывает начатый матч
+function wipe(m) {
   const back = snapshot();
-  setLive(m, ""); toast("Счёт сброшен", back);
+  dlg.close(); setLive(m, ""); toast("Счёт сброшен", back);
 }
 
 const winText = (m, v) => v[0] === v[1] ? "Счёт сохранён" : `${sideName(m, v[0] > v[1] ? 0 : 1)} ${Math.max(...v)}:${Math.min(...v)}`;
 // Записывает законченный матч
-function enter(m, v, how, seq, why) {
-  if (!solo(T)) return commit(m.k, v, how);
+function enter(m, v, seq, why) {
+  if (!solo(T)) return commit(m.k, v);
   mixRun({ type: "score", k: m.k, s: m.s, g: m.g, i: m.i, v, rounds: seq || (Math.min(...v) ? "" : v[0] ? "00" : "11"), why, needWhy: !!m.done, first: !m.done },
-    m.done ? "Исход изменён, баллы пересчитаны" : winText(m, v), how);
+    m.done ? "Исход изменён, баллы пересчитаны" : winText(m, v));
 }
-function commit(k, v, how) {
+function commit(k, v) {
   const r = applyScore(T, k, v, D), go = () => {
-    const had = D.groupsDone, was = D.done, at = sec + "/" + pg, m = D.find(k), back = snapshot();
+    const had = D.groupsDone, was = D.done, m = D.find(k), first = !m.done, back = snapshot();
     if (dlg.open) dlg.close();
     dropLive(k); setRes(r.res, r.D);
-    if (how !== "tap") {
-      if (D.groupsDone && !had && mode === "grid") { sec = D.playoffAt; pg = 0; }
-      else if (how) follow(k);
-    }
-    redraw();
-    if (at !== sec + "/" + pg && mode === "grid") { toNext(); slide(24); }
+    redraw(); if (first && v) moveOn(k);
     toast(D.groupsDone && !had ? "Группы сыграны, плей-офф заполнен" : D.done && !was ? "Турнир завершён" : v ? winText(m, v) : "Счёт сброшен", back);
   };
   if (r.lost) ask("Изменить пары?", `Из-за правки сменятся участники следующих матчей. Будет сброшен счёт: ${matchesN(r.lost)}.`, "Изменить", go); else go();
 }
 
 // ---------- Окна счёта ----------
-function score(k, jump) {
+function score(k) {
   const m = D.find(k);
   if (!known(m) || closed()) return;
-  (goalOf(T) ? pickScore : pointScore)(m, jump ? "jump" : "");
+  (goalOf(T) ? pickScore : pointScore)(m);
 }
 const CLEAR = '<button class="btn ghost" data-d="clear">Убрать счёт</button>', CANCEL = '<button class="btn ghost" data-d="x">Отмена</button>';
 const WHYS = ["Ошибка при вводе", "Решение организатора"];
 // Готовый счёт одним нажатием: под каждой стороной её варианты победы. В сыгранном матче Mixer нужно обоснование.
-function pickScore(m, how) {
+function pickScore(m) {
   const goal = goalOf(T), fix = m.done && solo(T), lose = Array.from({ length: goal }, (_, i) => i);
   let v = m.done ? [m.sa, m.sb] : null;
   const half = i => `<div><b>${sideHtml(m, i)}</b>${lose.map(x => { const s = i ? x + ":" + goal : goal + ":" + x; return `<button data-d="${s}" aria-pressed="${!!v && v.join(":") === s}">${s}</button>`; }).join("")}</div>`;
   dialog(`<p class="lab">Матч ${m.n}, ${esc(m.label)}</p><div class="picks">${half(0)}${half(1)}</div>
-    ${fix ? `<p class="note">Нажмите на верный счёт и укажите причину. Баллы, проходящие и Эло пересчитаются.</p>${mixWhy}<div class="seg whys">${WHYS.map(x => `<button type="button" data-d="why" data-v="${x}">${x}</button>`).join("")}</div>` + mixActs("Изменить исход") : `<div class="acts">${m.done ? CLEAR : ""}${CANCEL}</div>`}`, (a, b) => {
-    if (a === "clear") return commit(m.k, null, how);
+    ${fix ? `<p class="note">Нажмите на верный счёт и укажите причину. Баллы, проходящие и Эло пересчитаются.</p>${mixWhy}<div class="seg whys">${WHYS.map(x => `<button type="button" data-d="why" data-v="${x}">${x}</button>`).join("")}</div>` + mixActs("Изменить исход") : `<div class="acts">${m.done || m.live ? CLEAR : ""}${CANCEL}</div>`}`, (a, b) => {
+    if (a === "clear") return m.done ? commit(m.k, null) : wipe(m);
     if (a === "why") { $("#why", dlg).value = b.dataset.v; $(".err", dlg).textContent = ""; return; }
     if (a !== "ok") {
       v = a.split(":").map(Number);
-      if (!fix) return enter(m, v, how);
+      if (!fix) return enter(m, v);
       return $$(".picks button", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.d === a));
     }
     if (v[0] === m.sa && v[1] === m.sb) return mixErr("Исход тот же. Выберите другой или закройте окно.");
-    enter(m, v, how, "", $("#why", dlg).value.trim());
+    enter(m, v, "", $("#why", dlg).value.trim());
   });
 }
 // Счёт очками: нажатиями или цифрами
-function pointScore(m, how) {
+function pointScore(m) {
   const v = m.done ? [m.sa, m.sb] : [0, 0];
   const good = x => Number.isInteger(x) && x >= 0 && x <= 999;
   let typed = Math.max(...v) > 30;
@@ -145,11 +122,11 @@ function pointScore(m, how) {
   };
   const act = a => {
     if (a === "mode") { typed = !typed; v.forEach((x, i) => { if (!good(x)) v[i] = 0; }); return show(); }
-    if (a === "clear") return commit(m.k, null, how);
+    if (a === "clear") return commit(m.k, null);
     if (a !== "ok") { const i = +a[1]; v[i] = Math.min(999, Math.max(0, v[i] + (a[0] === "+" ? 1 : -1))); return paint(); }
     if (!v.every(good)) mixErr("Впишите целые числа от 0 до 999.");
     else if (v[0] === v[1] && !m.draw) mixErr("Нужен победитель: счёт не может быть равным.");
-    else commit(m.k, v, how);
+    else commit(m.k, v);
   };
   show();
 }
