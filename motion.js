@@ -1,6 +1,4 @@
 "use strict";
-let lastTap = null;
-
 function swapPage(oldEl, newEl, dx, dy) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const moveX = calm ? 0 : dx;
@@ -28,66 +26,19 @@ function swapPage(oldEl, newEl, dx, dy) {
   }
 }
 
+// Нажатие срабатывает сразу, удержание через полсекунды. Сдвиг пальца отменяет и то и другое.
 function bindTaps(el, on) {
-  let start = null;
-  let holdTimer = null;
-
-  el.addEventListener("pointerdown", (e) => {
-    if (!e.isPrimary) return;
-    start = { x: e.offsetX, y: e.offsetY, cx: e.clientX, cy: e.clientY, held: false };
-    
-    clearTimeout(holdTimer);
-    // второе нажатие рядом с первым: одиночное уже не сработает
-    start.second = !!lastTap && performance.now() - lastTap.at < 300 && Math.abs(start.x - lastTap.x) < 30 && Math.abs(start.y - lastTap.y) < 30;
-    if (start.second) clearTimeout(lastTap.timer);
-
-    holdTimer = setTimeout(() => {
-      start.held = true;
-      lastTap = null;
-      on.hold(start.x, start.y);
-    }, 500);
+  let start = null, timer = null;
+  const stop = () => { clearTimeout(timer); start = null; };
+  el.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button) return;
+    const s = start = { x: e.offsetX, y: e.offsetY, cx: e.clientX, cy: e.clientY };
+    clearTimeout(timer);
+    timer = setTimeout(() => { start = null; on.hold(s.x, s.y); }, 500);
   });
-
-  el.addEventListener("pointermove", (e) => {
-    if (!start) return;
-    if (Math.abs(e.clientX - start.cx) > 10 || Math.abs(e.clientY - start.cy) > 10) {
-      clearTimeout(holdTimer);
-      start = null;
-    }
-  });
-
-  el.addEventListener("pointercancel", () => {
-    clearTimeout(holdTimer);
-    start = null;
-  });
-
-  el.addEventListener("pointerleave", () => {
-    clearTimeout(holdTimer);
-    start = null;
-  });
-
-  el.addEventListener("pointerup", (e) => {
-    clearTimeout(holdTimer);
-    if (!start || start.held) {
-      start = null;
-      return;
-    }
-
-    const { x, y, second } = start;
-    if (second) {
-      lastTap = null;
-      on.double(x, y);
-    } else {
-      lastTap = {
-        x, y, at: performance.now(),
-        timer: setTimeout(() => {
-          lastTap = null;
-          if (el.isConnected && !el.closest("[inert]")) on.tap(x, y);
-        }, 300)
-      };
-    }
-    start = null;
-  });
-
-  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("pointermove", e => { if (start && Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 10) stop(); });
+  el.addEventListener("pointercancel", stop);
+  el.addEventListener("pointerleave", stop);
+  el.addEventListener("pointerup", () => { const s = start; stop(); if (s) on.tap(s.x, s.y); });
+  el.addEventListener("contextmenu", e => e.preventDefault());
 }

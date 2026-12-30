@@ -16,6 +16,7 @@ function backupSave(db) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Разбирает файл копии. Возвращает {list, skipped} или null, если это не копия Mixer или в ней нет ни одного целого турнира.
 function backupList(text) {
     let data;
     try {
@@ -23,25 +24,28 @@ function backupList(text) {
     } catch (e) {
         return null;
     }
-    if (data === null || typeof data !== "object" || !Array.isArray(data.list)) {
-        return null;
-    }
+    if (!data || !Array.isArray(data.list)) return null;
+    const list = data.list.filter(backupValid);
+    return list.length || !data.list.length ? { list, skipped: data.list.length - list.length } : null;
+}
+
+// Турнир годится, если у него верные поля и по нему строится сетка
+function backupValid(t) {
     const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-    if (!data.list.every((x) =>
-        isObj(x) &&
-        typeof x.id === "string" &&
-        typeof x.name === "string" &&
-        x.format === "mx" &&
-        Array.isArray(x.teams) &&
-        x.teams.every((t) => typeof t === "string") &&
-        isObj(x.res) &&
-        isObj(x.mx) &&
-        Array.isArray(x.mx.stages) &&
-        x.mx.stages.length > 0
-    )) {
-        return null;
+    const isScore = (x) => Array.isArray(x) && Number.isInteger(x[2]) && Number.isInteger(x[3]);
+    if (!isObj(t) || typeof t.id !== "string" || typeof t.name !== "string" || !Object.hasOwn(FORMATS, t.format)) return false;
+    if (!Array.isArray(t.teams) || !t.teams.every((x) => typeof x === "string") || countError(t.format, t.teams.length)) return false;
+    if (!isObj(t.res) || !Object.values(t.res).every(isScore)) return false;
+    if (t.format === "mx" && !(isObj(t.mx) && Array.isArray(t.mx.stages) && t.mx.stages.length && Array.isArray(t.mx.log))) return false;
+    if (t.live != null && !(isObj(t.live) && Object.values(t.live).every((x) => Array.isArray(x) && /^[01]+$/.test(x[2])))) return false;
+    try {
+        const D = derive(t);
+        D.stats();
+        D.next(1);
+        return true;
+    } catch (e) {
+        return false;
     }
-    return data.list;
 }
 
 function backupLoad(onReady, onError) {
@@ -52,11 +56,11 @@ function backupLoad(onReady, onError) {
         const file = input.files[0];
         if (!file) return;
         const text = await file.text();
-        const list = backupList(text);
-        if (list === null) {
+        const found = backupList(text);
+        if (found === null) {
             onError("Это не резервная копия Mixer.");
         } else {
-            onReady(list);
+            onReady(found.list, found.skipped);
         }
     };
     input.click();

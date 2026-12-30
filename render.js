@@ -62,10 +62,12 @@ function layoutPage(P, t, D, mode, hot, room) {
     const top = V.pad + V.head + V.num;
     if (P.extra) {
       const f = boxes[boxes.length - 1], y = f.y + mh + V.v + (V.num ? V.num + V.head : 16);
-      boxes.push({ m: P.extra, x: f.x, y, tag: "За 3-е место" });
-      bottom = Math.max(bottom, y + mh);
+      if (!P.extra.bye) boxes.push({ m: P.extra, x: f.x, y, tag: "За 3-е место" });
+      if (!P.extra.bye) bottom = Math.max(bottom, y + mh);
     }
-    boxes.forEach(b => { if (b.m.a != null && b.m.b != null) hits.push({ x: b.x, y: b.y + top, w: V.col, h: mh, k: b.m.k }); });
+    // матчи с пустым местом не рисуем: команда сразу стоит в следующем раунде
+    const seen = boxes.filter(b => !b.m.bye);
+    seen.forEach(b => { if (b.m.a != null && b.m.b != null) hits.push({ x: b.x, y: b.y + top, w: V.col, h: mh, k: b.m.k }); });
     return {
       w: V.pad * 2 + P.cols.length * V.col + (P.cols.length - 1) * V.gap, h: top + bottom + V.pad, hits,
       paint(c) {
@@ -73,13 +75,13 @@ function layoutPage(P, t, D, mode, hot, room) {
         c.save(); c.translate(0, top);
         if (V.head) P.cols.forEach((col, i) => B.text(col.title, V.pad + i * (V.col + V.gap), -V.num - V.head / 2 - 2, { b: 1, fs: V.fs + 1, color: INK.text, max: V.col }));
         // сначала серые линии, поверх них путь победителей
-        for (const pass of [false, true]) for (const b of boxes) for (const [s, w] of [[b.m.s1, b.m.w1], [b.m.s2, b.m.w2]]) {
+        for (const pass of [false, true]) for (const b of seen) for (const [s, w] of [[b.m.s1, b.m.w1], [b.m.s2, b.m.w2]]) {
           const f = s && pos.get(s);
-          if (!f || !w || !!s.done !== pass) continue;
+          if (!f || !w || s.bye || !!s.done !== pass) continue;
           const x1 = f.x + V.col, y1 = f.y + V.row, x2 = b.x, y2 = b.y + V.row, xm = (x1 + x2) / 2;
           B.line([[x1, y1], [xm, y1], [xm, y2], [x2, y2]], pass ? INK.red : INK.line, pass ? 3 : 1.5);
         }
-        for (const b of boxes) box(B, b);
+        for (const b of seen) box(B, b);
         c.restore();
       }
     };
@@ -89,12 +91,14 @@ function layoutPage(P, t, D, mode, hot, room) {
       B.plate(b.x, b.y, V.col, mh, 9);
       if (V.num) B.text("М" + m.n, b.x + 2, b.y - 8, { fs: V.small + 1, color: INK.soft });
       if (b.tag) B.text(b.tag, b.x + (V.num ? 34 : 0), b.y - (V.num ? 8 : 11), { fs: V.small + 1, color: INK.text, b: 1, max: V.col - 34 });
+      const now = m.live ? tally(m.live) : null;
       [[m.a, m.sa, m.ha], [m.b, m.sb, m.hb]].forEach(([team, score, hint], i) => {
         const y = b.y + i * V.row, won = m.done && m.w === team;
         if (won) B.rect(b.x + V.col - sw, y + 4, sw - 4, V.row - 8, INK.win, 6);
         B.text(team != null ? name(team) : mode === "pip" ? "" : hint || "", b.x + 9, y + V.row / 2,
           { b: won, color: team == null || (m.done && !won) ? INK.dim : INK.text, max: V.col - sw - 14, fs: team == null ? V.fs - 2 : V.fs });
         if (m.done) B.text(score, b.x + V.col - sw / 2 - 2, y + V.row / 2, { al: "center", b: 1, color: won ? INK.on : INK.dim });
+        else if (now) { B.rect(b.x + V.col - sw, y + 4, sw - 4, V.row - 8, INK.deep, 6); B.text(now[i], b.x + V.col - sw / 2 - 2, y + V.row / 2, { al: "center", b: 1 }); }
       });
       B.line([[b.x + 1, b.y + V.row], [b.x + V.col - 1, b.y + V.row]], INK.edge, 1);
     }
@@ -115,6 +119,7 @@ function layoutPage(P, t, D, mode, hot, room) {
           B.text(m.a != null ? name(m.a) : "", V.pad + 11, cy, st(m.a));
           B.text(m.b != null ? name(m.b) : "", w - V.pad - 11, cy, Object.assign(st(m.b), { al: "right" }));
           if (m.done) { B.rect(mid - 28, y + 9, 56, rh - 18, INK.win, 8); B.text(m.sa + " : " + m.sb, mid, cy, { al: "center", b: 1, color: INK.on }); }
+          else if (m.live) live(B, m, mid, cy);
           else B.text(m.a == null ? "ждём тур" : "М" + m.n, mid, cy, { al: "center", color: INK.dim, fs: V.small + 1 });
         });
         if (P.rest != null) B.text("Отдыхает: " + name(P.rest), V.pad + 2, V.pad + P.ms.length * (rh + gap) + 12, { color: INK.soft, max: w - V.pad * 2 });
@@ -158,8 +163,11 @@ function layoutPage(P, t, D, mode, hot, room) {
     [[m.A || [m.a], m.a, V.pad + 11, "left"], [m.B || [m.b], m.b, w - V.pad - 11, "right"]].forEach(([team, id, x, al]) => team.forEach((p, j) =>
       B.text(name(p), x, cy + lh * (j - (team.length - 1) / 2), { al, max: side - 8, b: m.done && m.w === id, color: m.done && m.w != null && m.w !== id ? INK.dim : INK.text })));
     if (m.done) { B.rect(mid - 28, cy - 15, 56, 30, INK.win, 8); B.text(m.sa + " : " + m.sb, mid, cy, { al: "center", b: 1, color: INK.on }); }
+    else if (m.live) live(B, m, mid, cy);
     else B.text("М" + m.n, mid, cy, { al: "center", color: INK.dim, fs: V.small + 1 });
   }
+  // Счёт матча, который ещё идёт
+  function live(B, m, mid, cy) { B.rect(mid - 28, cy - 14, 56, 28, INK.deep, 8); B.text(tally(m.live).join(" : "), mid, cy, { al: "center", b: 1 }); }
 
   // Вид «Список» для картинок: только матчи, где известны обе стороны
   function layoutList() {
@@ -240,7 +248,7 @@ function sizeCanvas(cv, w, h, scale) {
 }
 
 const pageMatches = P => P.ms || (P.cols ? P.cols.flatMap(c => c.ms).concat(P.extra || []) : []);
-const listed = P => pageMatches(P).filter(m => m.a != null && m.b != null);
+const listed = P => pageMatches(P).filter(m => !m.bye && m.a != null && m.b != null);
 
 // Картинка для галереи: заголовок и одна страница (не больше 8 команд).
 // kind: grid (сетка или таблица, следующий матч обведён и подписан) либо list (только матчи с известными соперниками)

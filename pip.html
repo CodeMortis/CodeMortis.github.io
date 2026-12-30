@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <style>
 html,body{height:100%;overflow:hidden}
 body{display:grid;place-items:center;text-align:center}
@@ -18,11 +18,11 @@ canvas{display:block}
 <body>
 <canvas id="cv" hidden></canvas>
 <div id="msg">Сетка в процессе</div>
-<script src="util.js"></script>
-<script src="engine.js"></script>
-<script src="mixer-util.js"></script>
-<script src="mixer.js"></script>
-<script src="render.js"></script>
+<script src="util.js?v=2"></script>
+<script src="engine.js?v=2"></script>
+<script src="mixer-util.js?v=2"></script>
+<script src="mixer.js?v=2"></script>
+<script src="render.js?v=2"></script>
 <script>
 "use strict";
 const cv = document.getElementById("cv"), msg = document.getElementById("msg");
@@ -35,7 +35,8 @@ function refresh() {
   D = T && derive(T);
   clearInterval(timer);
   if (D && !D.done) {
-    const last = lastKey(T), next = D.next(1)[0];
+    // начатый матч важнее последнего законченного
+    const live = Object.keys(T.live || {}).filter(k => (D.find(k) || {}).live).pop(), last = live || lastKey(T), next = D.next(1)[0];
     hot = last;
     // показываем место, где только что внесли счёт, а в начале турнира первый матч
     at = (last && locate(D, last)) || (next && locate(D, next.k)) || [0, 0];
